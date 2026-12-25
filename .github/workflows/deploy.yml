@@ -42,8 +42,10 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           umask 077
-          if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then echo "::warning::Telegram не настроен, заявки туда не придут"; fi
-          if [ -z "$SMTP_HOST" ]; then echo "::warning::Почта не настроена, письма уйдут обычной функцией хостинга"; fi
+          tg=1; if [ -z "$TELEGRAM_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then tg=; echo "::warning::Telegram не настроен, заявки туда не придут"; fi
+          if [ -z "$SMTP_HOST" ]; then echo "::warning::Почта не настроена, письма ненадёжны"; fi
+          # Без обоих способов заявки пропадали бы молча. Тогда настройки не выкладываем, и форма честно говорит, что не работает
+          if [ -z "$tg" ] && [ -z "$SMTP_HOST" ]; then exit 0; fi
           php src/make-config.php > site/api/config.php
           php -l site/api/config.php
 

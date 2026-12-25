@@ -243,7 +243,7 @@ def main():
         n = cleanup(token, acc)
         return print("Временный доступ удалён" if n else "Временного доступа не осталось")
     if not (FILES / "api/config.php").is_file():
-        raise Stop("настройки формы не собраны")
+        print("::warning::Почта и Telegram не настроены: форма на сайте ответит, что временно не работает")
     cleanup(token, acc)
     ensure_site(token, acc, os.environ.get("CREATE_SITE") == "true")
     try:
