@@ -44,7 +44,7 @@ class Host:
     def __init__(self, mode, sites=(r.SITE,), refuse=False, blocked=False, keep=False, full=True):
         self.home = Path(tempfile.mkdtemp(dir=tmp))
         self.mode, self.sites, self.refuse, self.blocked, self.keep = mode, set(), refuse, blocked, keep
-        self.full = full
+        self.full, self.size = full, 8
         self.users, self.calls, self.n = {7: {"ftp_id": 7, "login": LOGIN, "homedir": ""}}, [], 100
         for s in sites:
             self.add(s)
@@ -72,7 +72,7 @@ class Host:
             if self.refuse:
                 return no
             pre = LOGIN + "_"
-            if post["login"].startswith(pre) != self.full:
+            if post["login"].startswith(pre) != self.full or len(post["login"].removeprefix(pre)) > self.size:
                 return 422, {"result": False, "response": [], "messages": {"error": ["Параметр «login» указан неверно"]}}
             short = post["login"].removeprefix(pre)
             h = post["homedir"]
@@ -92,13 +92,15 @@ class Host:
         raise AssertionError("неожиданное действие " + a)
 
 
-def run(h, create=False, trust=True, args=()):
+def run(h, create=False, trust=True, args=(), left=(7,)):
     r.hosting.fetch, r.server, r.FILES, r.WAIT = h.fetch, lambda _: ("localhost", PORT), files, 0
     os.environ.update(HOSTING_TOKEN=TOKEN, CREATE_SITE=str(create).lower())
     os.environ.pop("SSL_CERT_FILE", None)
     if trust:
         os.environ["SSL_CERT_FILE"] = str(tmp / "c.pem")
     sys.argv = ["release.py", *args]
+    r.STATE = tmp / "state"
+    r.STATE.write_text("dfcabcde\n" if args else "")
     out, err = io.StringIO(), ""
     with contextlib.redirect_stdout(out):
         try:
@@ -109,7 +111,7 @@ def run(h, create=False, trust=True, args=()):
     for s in (TOKEN, LOGIN, str(ACC), "SMTPSECRET"):
         assert s not in text, "секрет в журнале"
     if not h.keep:
-        assert list(h.users) == [7], "остался временный пользователь"
+        assert list(h.users) == list(left), "остался временный пользователь"
     auth.user_table.clear()
     return err
 
@@ -134,6 +136,7 @@ for m in ("abs", "root", "rel"):
     h = Host(m)
     check(f"путь вида {m}: всё загружено, доступ удалён", run(h) == "" and same(h))
 h = Host("abs", full=False)
+h.size = 6
 check("короткий вид логина: всё загружено", run(h) == "" and same(h))
 h = Host("abs")
 www = h.home / r.SITE / "www"
@@ -162,9 +165,10 @@ check("вход закрыт: понятная остановка", "огран�
 check("чужой сертификат: пароль не отправлен", "сертификат" in run(Host("abs"), trust=False))
 check("пользователь не удалился: об этом сказано", "Удалите его" in run(Host("abs", keep=True)))
 h = Host("abs")
-h.users[8] = {"ftp_id": 8, "login": f"{r.MARK}abcdef", "login_full": f"{LOGIN}_{r.MARK}abcdef", "homedir": ""}
+h.users[8] = {"ftp_id": 8, "login": f"dfcabcde", "login_full": f"{LOGIN}_dfcabcde", "homedir": ""}
+h.users[9] = {"ftp_id": 9, "login": "dfcmaster", "login_full": f"{LOGIN}_dfcmaster", "homedir": ""}
 auth.add_user(h.users[8]["login_full"], "x", str(h.home))
-check("уборка удаляет только своих", run(h, args=["--cleanup"]) == "" and list(h.users) == [7])
+check("уборка удаляет только своих", run(h, args=["--cleanup"], left=[7, 9]) == "")
 try:
     r.api("hosting/account/delete", TOKEN)
     check("чужие действия запрещены", False)

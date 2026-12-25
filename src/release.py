@@ -15,8 +15,9 @@ import check_hosting as hosting
 
 SITE = "dobro.kiev.ua"
 FILES = Path(__file__).parent.parent / "site"
-MARK = "dfcrel"
-TEMP = re.compile(rf"(^|_){MARK}[a-z]{{6}}$")
+MARK = "dfc"
+# Имена созданных пользователей: по этому списку их удалит и отдельный шаг, если загрузку оборвут
+STATE = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "dfc-release-users"
 WAIT = 15  # пауза между попытками, секунд
 TRIES = 4
 
@@ -86,12 +87,14 @@ def users(token, acc):
 
 
 def cleanup(token, acc):
-    """Удаляет только пользователей с меткой этого сценария."""
-    mine = [u for u in users(token, acc) if TEMP.search(str(u.get("login", "")))]
+    """Удаляет только пользователей, которых создал этот запуск."""
+    made = set(STATE.read_text().split()) if STATE.exists() else set()
+    is_mine = lambda u: str(u.get("login", "")).rsplit("_", 1)[-1] in made
+    mine = [u for u in users(token, acc) if is_mine(u)] if made else []
     for u in mine:
         api("hosting/ftp/delete_account", token, ftp_id=u["ftp_id"])
-    if mine and any(TEMP.search(str(u.get("login", ""))) for u in users(token, acc)):
-        raise Stop(f"временный пользователь FTP не удалился. Удалите его в панели: в логине есть {MARK}")
+    if mine and any(is_mine(u) for u in users(token, acc)):
+        raise Stop(f"временный пользователь FTP не удалился. Удалите его в панели: логин заканчивается на {', '.join(sorted(made))}")
     return len(mine)
 
 
@@ -183,9 +186,14 @@ def open_access(token, acc, login):
     """Временный пользователь. Как API ждёт логин и путь к папке, в открытом виде не описано, поэтому пробуем по очереди
     и загружаем, только если внутри видна папка www этого сайта."""
     refused = True
-    for full in (True, False):
+    taken = {str(u.get("login", "")).rsplit("_", 1)[-1] for u in users(token, acc)}
+    for full, size in ((False, 8), (True, 8), (False, 6), (True, 6), (False, 12)):
         for home in (f"/home/{login}/{SITE}", f"/{SITE}", SITE):
-            name, pw = MARK + "".join(secrets.choice(string.ascii_lowercase) for _ in range(6)), password()
+            name, pw = MARK + "".join(secrets.choice(string.ascii_lowercase) for _ in range(size - len(MARK))), password()
+            if name in taken:
+                continue
+            with STATE.open("a") as f:
+                f.write(name + "\n")
             answer = api("hosting/ftp/add_account", token, account_id=acc, login=f"{login}_{name}" if full else name,
                          password=pw, homedir=home, is_readonly=0)
             if complaint(answer, "login"):
