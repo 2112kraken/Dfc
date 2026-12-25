@@ -1,0 +1,31 @@
+name: Переход на https
+
+# Только вручную. Меняет одну настройку сайта dobro.kiev.ua на хостинге.
+on:
+  workflow_dispatch:
+    inputs:
+      redirect:
+        description: to_https включает переход, disabled выключает
+        type: choice
+        options: [to_https, disabled]
+        default: to_https
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          HOSTING_TOKEN: ${{ secrets.UKRAINE_COM_UA }}
+          REDIRECT: ${{ inputs.redirect }}
+        run: python3 src/https_redirect.py

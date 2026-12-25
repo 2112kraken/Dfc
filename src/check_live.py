@@ -31,7 +31,11 @@ for base in (f"http://{HOST}", f"http://www.{HOST}", f"https://{HOST}", f"https:
     if not code:
         print("     причина:", url)
 
-root = f"http://{HOST}"
+for base in (HOST, f"www.{HOST}"):
+    url = get(f"http://{base}/en/")[1]
+    say(f"http://{base} переводит на https, страница та же", url.startswith("https://") and url.endswith("/en/"), must=False)
+
+root = f"https://{HOST}"
 same = total = closed = 0
 for p in sorted(FILES.rglob("*")):
     rel = p.relative_to(FILES).as_posix()
