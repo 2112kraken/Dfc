@@ -41,9 +41,10 @@ PORT = srv.address[1]
 class Host:
     """Поддельный хостинг. mode: какой вид пути к папке понимает API."""
 
-    def __init__(self, mode, sites=(r.SITE,), refuse=False, blocked=False, keep=False):
+    def __init__(self, mode, sites=(r.SITE,), refuse=False, blocked=False, keep=False, full=True):
         self.home = Path(tempfile.mkdtemp(dir=tmp))
         self.mode, self.sites, self.refuse, self.blocked, self.keep = mode, set(), refuse, blocked, keep
+        self.full = full
         self.users, self.calls, self.n = {7: {"ftp_id": 7, "login": LOGIN, "homedir": ""}}, [], 100
         for s in sites:
             self.add(s)
@@ -70,13 +71,17 @@ class Host:
         if a == "hosting/ftp/add_account":
             if self.refuse:
                 return no
+            pre = LOGIN + "_"
+            if post["login"].startswith(pre) != self.full:
+                return 422, {"result": False, "response": [], "messages": {"error": ["Параметр «login» указан неверно"]}}
+            short = post["login"].removeprefix(pre)
             h = post["homedir"]
             want = {"abs": f"/home/{LOGIN}/{r.SITE}", "root": f"/{r.SITE}", "rel": r.SITE}.get(self.mode)
             d = self.home if self.mode == "ignored" else self.home / r.SITE if h == want else self.home / "made" / h.strip("/")
             d.mkdir(parents=True, exist_ok=True)
             self.n += 1
-            u = f"{LOGIN}_{post['login']}"
-            self.users[self.n] = {"ftp_id": self.n, "login": post["login"], "login_full": u, "homedir": h}
+            u = pre + short
+            self.users[self.n] = {"ftp_id": self.n, "login": short, "login_full": u, "homedir": h}
             auth.add_user(u, "other" if self.blocked else post["password"], str(d), perm="elradfmwMT")
             return ok({})
         if a == "hosting/ftp/delete_account":
@@ -128,6 +133,8 @@ def same(h):
 for m in ("abs", "root", "rel"):
     h = Host(m)
     check(f"путь вида {m}: всё загружено, доступ удалён", run(h) == "" and same(h))
+h = Host("abs", full=False)
+check("короткий вид логина: всё загружено", run(h) == "" and same(h))
 h = Host("abs")
 www = h.home / r.SITE / "www"
 first = run(h)
@@ -155,7 +162,7 @@ check("вход закрыт: понятная остановка", "огран�
 check("чужой сертификат: пароль не отправлен", "сертификат" in run(Host("abs"), trust=False))
 check("пользователь не удалился: об этом сказано", "Удалите его" in run(Host("abs", keep=True)))
 h = Host("abs")
-h.users[8] = {"ftp_id": 8, "login": f"{r.MARK}0a1b2c", "login_full": f"{LOGIN}_{r.MARK}0a1b2c", "homedir": ""}
+h.users[8] = {"ftp_id": 8, "login": f"{r.MARK}abcdef", "login_full": f"{LOGIN}_{r.MARK}abcdef", "homedir": ""}
 auth.add_user(h.users[8]["login_full"], "x", str(h.home))
 check("уборка удаляет только своих", run(h, args=["--cleanup"]) == "" and list(h.users) == [7])
 try:

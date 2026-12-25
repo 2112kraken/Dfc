@@ -16,7 +16,7 @@ import check_hosting as hosting
 SITE = "dobro.kiev.ua"
 FILES = Path(__file__).parent.parent / "site"
 MARK = "dfcrel"
-TEMP = re.compile(rf"(^|_){MARK}[0-9a-f]{{6}}$")
+TEMP = re.compile(rf"(^|_){MARK}[a-z]{{6}}$")
 WAIT = 15  # пауза между попытками, секунд
 TRIES = 4
 
@@ -174,34 +174,49 @@ def right_folder(f):
         return False
 
 
+def complaint(answer, word):
+    """Хостинг недоволен именно этим параметром."""
+    return isinstance(answer, dict) and f"«{word}»" in json.dumps(answer.get("messages"), ensure_ascii=False)
+
+
 def open_access(token, acc, login):
-    """Временный пользователь. Как API ждёт путь к папке, в открытом виде не описано, поэтому пробуем по очереди
+    """Временный пользователь. Как API ждёт логин и путь к папке, в открытом виде не описано, поэтому пробуем по очереди
     и загружаем, только если внутри видна папка www этого сайта."""
     refused = True
-    for home in (f"/home/{login}/{SITE}", f"/{SITE}", SITE):
-        name, pw = MARK + secrets.token_hex(3), password()
-        if not hosting.good(api("hosting/ftp/add_account", token, account_id=acc, login=name, password=pw,
-                                homedir=home, is_readonly=0)):
-            continue
-        refused = False
-        user = next((str(u.get("login_full") or u["login"]) for u in users(token, acc) if str(u.get("login", "")).endswith(name)), None)
-        if user:
-            for n in range(TRIES // 2):
-                try:
-                    f = connect(login, user, pw)
-                except ssl.SSLError:
-                    raise Stop("сертификат сервера FTP не прошёл проверку, пароль не отправлен")
-                except ftplib.all_errors:
-                    time.sleep(WAIT)  # новый пользователь начинает работать не сразу
-                    continue
-                if right_folder(f):
-                    return f
-                f.close()
-                break
-        cleanup(token, acc)
+    for full in (True, False):
+        for home in (f"/home/{login}/{SITE}", f"/{SITE}", SITE):
+            name, pw = MARK + "".join(secrets.choice(string.ascii_lowercase) for _ in range(6)), password()
+            answer = api("hosting/ftp/add_account", token, account_id=acc, login=f"{login}_{name}" if full else name,
+                         password=pw, homedir=home, is_readonly=0)
+            if complaint(answer, "login"):
+                break  # дело не в папке, пробуем другой вид логина
+            if not hosting.good(answer):
+                continue
+            refused = False
+            f = enter(token, acc, login, name, pw)
+            if f:
+                return f
+            cleanup(token, acc)
     if refused:
-        raise Stop("хостинг не дал создать временного пользователя FTP: у токена может не быть прав на это")
+        raise Stop("хостинг не дал создать временного пользователя FTP")
     raise Stop("войти в папку сайта не удалось. Проверьте в панели, не ограничен ли FTP по адресам. Файлы не загружались")
+
+
+def enter(token, acc, login, name, pw):
+    user = next((str(u.get("login_full") or u["login"]) for u in users(token, acc) if str(u.get("login", "")).endswith(name)), None)
+    for _ in range(TRIES if user else 0):
+        try:
+            f = connect(login, user, pw)
+        except ssl.SSLError:
+            raise Stop("сертификат сервера FTP не прошёл проверку, пароль не отправлен")
+        except ftplib.all_errors:
+            time.sleep(WAIT)  # новый пользователь начинает работать не сразу
+            continue
+        if right_folder(f):
+            return f
+        f.close()
+        return None
+    return None
 
 
 def empty_enough(f):
