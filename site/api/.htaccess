@@ -1,0 +1,7 @@
+# Снаружи доступен только обработчик формы
+<FilesMatch ".*">
+  Require all denied
+</FilesMatch>
+<Files "signup.php">
+  Require all granted
+</Files>

@@ -1,0 +1,87 @@
+name: Выпустить сайт
+
+# Запускается только вручную: Actions, «Выпустить сайт», Run workflow
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Проверить, что секреты вписаны
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SITE_PATH: ${{ secrets.SITE_PATH }}
+        run: |
+          ok=1
+          for n in SSH_HOST SSH_USER SSH_KEY SITE_PATH; do
+            if [ -z "${!n}" ]; then echo "::error::Не вписан секрет $n"; ok=0; fi
+          done
+          case "$SITE_PATH" in
+            /*/*) ;;
+            *) echo "::error::SITE_PATH должен быть полным путём к папке сайта, например /home/имя/dobro.win/www"; ok=0 ;;
+          esac
+          [ "$ok" = 1 ]
+
+      - name: Проверить код
+        run: |
+          php -l site/api/signup.php
+          php -l site/api/config.example.php
+
+      - name: Собрать настройки формы из секретов
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          umask 077
+          php src/make-config.php > site/api/config.php
+          php -l site/api/config.php
+
+      - name: Загрузить на хостинг
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SITE_PATH: ${{ secrets.SITE_PATH }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/key
+          port="${SSH_PORT:-22}"
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::Секрет SSH_KNOWN_HOSTS пуст, ключ сервера принят без сверки"
+            ssh-keyscan -p "$port" "$SSH_HOST" > ~/.ssh/known_hosts
+          fi
+          # Лишние файлы на сервере не удаляем, журнал и счётчики формы не трогаем
+          rsync -rtz --chmod=D755,F644 --exclude '/api/data/*.php' --exclude '/api/data/*.log' --exclude '/api/config.php' \
+            -e "ssh -i $HOME/.ssh/key -p $port -o IdentitiesOnly=yes" \
+            site/ "$SSH_USER@$SSH_HOST:$SITE_PATH/"
+          rsync -tz --chmod=F640 \
+            -e "ssh -i $HOME/.ssh/key -p $port -o IdentitiesOnly=yes" \
+            site/api/config.php "$SSH_USER@$SSH_HOST:$SITE_PATH/api/config.php"
+
+      - name: Убрать ключи
+        if: always()
+        run: rm -f ~/.ssh/key site/api/config.php
