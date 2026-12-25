@@ -35,6 +35,17 @@ def fetch(url, token=None, post=None, accept=None):
         return code, None
 
 
+def look(url):
+    """Страница домена: код, конечный адрес и текст. Наружу текст не идёт."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r:
+            return r.status, r.url, r.read(300000).decode("utf-8", "ignore").lower()
+    except urllib.error.HTTPError as e:
+        return e.code, url, e.read(300000).decode("utf-8", "ignore").lower()
+    except Exception:
+        return 0, "", ""
+
+
 def good(j):
     return isinstance(j, dict) and bool(j.get("result")) and str(j.get("result")).lower() != "false"
 
@@ -205,10 +216,16 @@ def main():
     say("у домена есть почтовые записи", vals(SITE, "MX", 15))
     caa = vals(SITE, "CAA", 257)
     say("бесплатный сертификат домену не запрещён", state == 0 and (not caa or any("letsencrypt.org" in x for x in caa)))
-    code = 0
-    if ip:
-        code, _ = fetch(f"http://{SITE}/")
+    mx = " ".join(vals(SITE, "MX", 15))
+    say("почтовые записи ведут в Ukraine.com.ua", re.search(r"ukraine\.com\.ua|adm\.tools|ukr-?mail|mail\.(com|net)\.ua|inhosted", mx))
+    code, final, page = look(f"http://{SITE}/") if ip else (0, "", "")
     say("по адресу домена уже что-то открывается", 200 <= code < 400)
+    if code:
+        host = urllib.parse.urlparse(final).hostname or ""
+        say("адрес остаётся на этом же домене", host.endswith(SITE))
+        say("там упомянут хостинг Ukraine.com.ua", re.search(r"ukraine\.com\.ua|adm\.tools|hosting ukraine|хостинг укра", page))
+        say("там сказано, что сайта ещё нет", re.search(r"парков|parked|parking|домен зар|domain is registered|не прив|не настро|не налашт|not configured|сайт не|скоро|coming soon|зареєстрован|зарегистрирован", page))
+        say("там похоже на настоящий сайт", re.search(r"wp-content|<nav|<article|bitrix|/cart|корзин|кошик", page))
 
     print("\nКуда заливать")
     hosts = [f"{x}.ftp.tools".lower() for x in logins[:10]]
