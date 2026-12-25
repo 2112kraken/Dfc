@@ -39,7 +39,8 @@ for p in sorted(FILES.rglob("*")):
         continue
     total += 1
     code, _, h, body = get(f"{root}/{'' if rel == 'index.html' else rel}")
-    ok = code == 200 and hashlib.sha256(body).digest() == hashlib.sha256(p.read_bytes()).digest()
+    # Хостинг сам дописывает в начало robots.txt свой список роботов
+    ok = code == 200 and body.strip().endswith(p.read_bytes().strip()) if rel == "robots.txt" else code == 200 and hashlib.sha256(body).digest() == hashlib.sha256(p.read_bytes()).digest()
     same += ok
     closed += "noindex" in (h.get("X-Robots-Tag") or "")
     if not ok:
@@ -57,5 +58,8 @@ for x in ("api/config.php", "api/config.example.php", "api/data/errors.log", "ap
 code, _, _, body = get(f"{root}/api/signup.php")
 say("обработчик формы работает на PHP, исходный код не виден", code in (400, 403, 405, 503) and b"<?php" not in body)
 print("     код ответа без заявки:", code)
+# Пустая заявка: данных в ней нет, отправлять нечего
+code = get(f"https://{HOST}/api/signup.php", b"elapsed=9000")[0]
+say("форма честно отвечает, что пока не работает" if code == 503 else "форма не принимает пустую заявку", code in (400, 403, 422, 503))
 print("Ошибок:", bad)
 raise SystemExit(bad > 0)
