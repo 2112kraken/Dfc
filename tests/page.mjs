@@ -39,7 +39,7 @@ for(const [pg,lg] of [['index.html','uk'],['en/index.html','en']]){
  T(lg+' 3D files exist',['club.bin','club.js','light-inside.webp','LICENSES.txt'].every(f=>fs.existsSync(path.join(S,'assets/3d',f)))&&fs.existsSync(path.join(S,path.dirname(pg),dl.dataset.src)));
  const ids=[...D.querySelectorAll('[id]')].map(x=>x.id);T(lg+' unique ids',new Set(ids).size===ids.length);
  const broken=[...D.querySelectorAll('a[href^="#"]')].filter(a=>!$(a.getAttribute('href').slice(1)));T(lg+' anchors resolve',!broken.length);
- const files=[...D.querySelectorAll('img,link[rel~=icon],link[rel=stylesheet],link[rel=preload],script[src],a[href$=".html"]')].flatMap(x=>[(x.getAttribute('src')||x.getAttribute('href')),...(x.getAttribute('srcset')||'').split(',').map(s=>s.trim().split(' ')[0])]).filter(x=>x&&!/^http/.test(x)).map(f=>path.join(S,path.dirname(pg),f)).filter(f=>!fs.existsSync(f));T(lg+' files exist',!files.length);if(files.length)console.log(files);
+ const files=[...D.querySelectorAll('img,link[rel~=icon],link[rel=stylesheet],link[rel=preload],script[src],a[href$=".html"]')].flatMap(x=>[(x.getAttribute('src')||x.getAttribute('href')),...(x.getAttribute('srcset')||'').split(',').map(s=>s.trim().split(' ')[0])]).filter(x=>x&&!/^http/.test(x)).map(f=>path.join(S,path.dirname(pg),f.split('?')[0])).filter(f=>!fs.existsSync(f));T(lg+' files exist',!files.length);if(files.length)console.log(files);
  T(lg+' inputs labelled',[...D.querySelectorAll('input:not([type=hidden]),select,textarea')].every(i=>i.labels.length));w.close();
 }
 console.log('ошибок:',bad);process.exit(bad?1:0)

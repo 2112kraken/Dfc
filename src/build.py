@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-import sys,os,json,html,shutil
+import sys,os,json,html,shutil,hashlib
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from content import T,PRICE_VALUES,SCHEDULE,VIEW3D,INDEX
 ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..');SITE=os.path.join(ROOT,'site')
 e=lambda s:html.escape(s,quote=True)
+def v(p):  # метка по содержимому: после выпуска браузер не возьмёт старый файл из кеша
+    return p+'?v='+hashlib.sha1(open(os.path.join(SITE,p),'rb').read()).hexdigest()[:8]
 GEO='https://www.google.com/maps/search/?api=1&amp;query=50.3265789%2C30.6454282'
 def pic(n,alt,b,sizes,cls='',lazy=True,ar=(1600,1067)):
     return f'<img{f" class={cls}" if cls else ""} src="{b}assets/img/{n}-800.webp" srcset="{b}assets/img/{n}-800.webp 800w, {b}assets/img/{n}-1600.webp 1600w" sizes="{sizes}" width="{ar[0]}" height="{ar[1]}" alt="{e(alt)}"{" loading=lazy decoding=async" if lazy else ""}>'
@@ -154,11 +156,11 @@ def head(t,b,title,desc,path,alt,index=True):
 {x}
 <link rel="icon" href="{b}favicon.ico" sizes="48x48"><link rel="icon" href="{b}assets/img/icon-512.png" type="image/png"><link rel="apple-touch-icon" href="{b}assets/img/icon-180.png">
 <link rel="preload" href="{b}assets/fonts/sofia-sans-xcond-900i.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{b}assets/style.css">
+<link rel="stylesheet" href="{b}{v('assets/style.css')}">
 </head>
 <body>
 '''
-def tail(b): return f'\n<script src="{b}assets/contacts.js"></script>\n<script src="{b}assets/main.js"></script>\n</body>\n</html>\n'
+def tail(b): return f'\n<script src="{b}{v('assets/contacts.js')}"></script>\n<script src="{b}{v('assets/main.js')}"></script>\n</body>\n</html>\n'
 def w(p,s):
     p=os.path.join(SITE,p);os.makedirs(os.path.dirname(p),exist_ok=True);open(p,'w',encoding='utf-8').write(s)
 if __name__=='__main__':
