@@ -141,9 +141,19 @@ def main():
     _, d = fetch(API + "dns/list/", token, {"domains_search_request": SITE})
     say("список доменов читается", good(d))
     say(f"домен {SITE} добавлен в аккаунт", good(d) and mentions(d, SITE))
-    dns = lambda t: [str(a.get("data", "")).lower().rstrip(".") for a in (fetch(f"https://dns.google/resolve?name={SITE}&type={t}")[1] or {}).get("Answer", [])]
-    ns = dns("NS")
-    say("домен работает, серверы имён отвечают", ns)
+    # Публичные справочники, без токена. Второе имя нужно, чтобы отличить «домена нет» от «справочник молчит».
+    ask = lambda n: fetch(f"https://dns.google/resolve?name={n}&type=NS")[1] or {}
+    d = ask(SITE)
+    ns = [str(a.get("data", "")).lower().rstrip(".") for a in d.get("Answer", [])]
+    say("справочник доменов отвечает", ask("example.com").get("Answer"))
+    say(f"домен {SITE} виден в интернете", d.get("Status") == 0)
+    say(f"справочник говорит, что имени {SITE} нет", d.get("Status") == 3)
+    reg = lambda n: fetch(f"https://rdap.org/domain/{n}", accept="application/rdap+json")[0]
+    say("реестр доменов отвечает", reg("google.win") == 200)
+    code = reg(SITE)
+    say(f"домен {SITE} зарегистрирован", code == 200)
+    say(f"реестр говорит, что {SITE} не зарегистрирован", code == 404)
+    say("серверы имён у домена есть", ns)
     say("домен смотрит на серверы имён Ukraine.com.ua", any("inhostedns." in x or "ukraine.com.ua" in x for x in ns))
     say("домен смотрит на серверы имён GoDaddy", any("domaincontrol.com" in x for x in ns))
 
