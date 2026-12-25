@@ -1,0 +1,27 @@
+name: Список доменов, зашифрованный
+
+# Только вручную и только чтение. Названия доменов в журнал идут шифром,
+# открыть его может лишь тот, чей сертификат указан при запуске.
+on:
+  workflow_dispatch:
+    inputs:
+      cert:
+        description: Сертификат получателя, base64 одной строкой
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Прочитать и зашифровать
+        env:
+          HOSTING_TOKEN: ${{ secrets.UKRAINE_COM_UA }}
+          CERT: ${{ inputs.cert }}
+        run: python3 src/list_domains.py
