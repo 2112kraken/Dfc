@@ -7,6 +7,7 @@
 - `site/api/signup.php`: приём заявок, отправка на почту и в Telegram
 - `src/content.py`: все тексты, цены и расписание на двух языках
 - `src/build.py`: собирает страницы из текстов
+- `src/release.py`: выпуск на хостинг через токен
 - `docs/запуск.md`: как подключить бота, почту и хостинг
 
 ## Изменить тексты, цены или расписание
@@ -25,6 +26,7 @@
 
 - `python3 tests/search.py`: сайт закрыт или открыт для поиска, как задано
 - `python3 tests/form.py`: форма, с ненастоящими почтой и Telegram
+- `pip install pyftpdlib pyopenssl && python3 tests/release.py`: выпуск, с ненастоящим хостингом
 - `npm i jsdom && node tests/page.mjs`: страницы на двух языках
 
 ## Выпустить

@@ -1,0 +1,244 @@
+"""Выпуск сайта на хостинг Ukraine.com.ua через токен API.
+
+Создаёт временного пользователя FTP только для папки сайта, загружает файлы
+по шифрованному FTP и удаляет этого пользователя, даже если загрузка сорвалась.
+Журнал открытого репозитория видят все: логинов, паролей, адресов и ответов API в нём нет.
+
+  python3 src/release.py            выпустить
+  python3 src/release.py --cleanup  удалить временных пользователей, если они остались
+"""
+import ftplib, io, os, re, secrets, ssl, string, sys, time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import check_hosting as hosting
+
+SITE = "dobro.win"
+FILES = Path(__file__).parent.parent / "site"
+MARK = "dfcrel"
+TEMP = re.compile(rf"(^|_){MARK}[0-9a-f]{{6}}$")
+WAIT = 15  # пауза между попытками, секунд
+TRIES = 12
+
+# Других действий этот сценарий сделать не может, хотя токен умеет больше
+ALLOWED = {
+    "hosting/account/list", "hosting/virtual/list", "hosting/virtual/add_site",
+    "hosting/ftp/list", "hosting/ftp/add_account", "hosting/ftp/delete_account",
+}
+
+
+class Stop(Exception):
+    """Понятная причина остановки, без данных аккаунта."""
+
+
+def api(action, token, **params):
+    if action not in ALLOWED:
+        raise Stop("действие не разрешено этому сценарию")
+    post = None if action == "hosting/account/list" else params
+    return hosting.fetch(f"{hosting.API}{action}/", token, post)[1]
+
+
+def account(token):
+    a = api("hosting/account/list", token)
+    if not hosting.good(a):
+        raise Stop("хостинг не принял токен из секрета UKRAINE_COM_UA")
+    rows = hosting.rows(a)
+    if len(rows) != 1:
+        raise Stop("хостинг-аккаунт должен быть ровно один, иначе неясно, куда выпускать")
+    i = rows[0].get("id") or rows[0].get("account_id")
+    login = str(rows[0].get("login") or rows[0].get("name") or "")
+    if not i or not re.fullmatch(r"[a-z0-9_-]{2,32}", login, re.I):
+        raise Stop("не удалось прочитать хостинг-аккаунт")
+    return i, login
+
+
+def has_site(token, acc):
+    for page in range(1, 16):
+        v = api("hosting/virtual/list", token, account_id=acc, page=page)
+        if not hosting.good(v):
+            raise Stop("список сайтов не читается")
+        if hosting.mentions(v, SITE):
+            return True
+        if not hosting.rows(v):
+            return False
+    return False
+
+
+def users(token, acc):
+    a = api("hosting/ftp/list", token, account_id=acc)
+    if not hosting.good(a):
+        raise Stop("список пользователей FTP не читается")
+    return hosting.rows(a)
+
+
+def cleanup(token, acc):
+    """Удаляет только пользователей с меткой этого сценария."""
+    mine = [u for u in users(token, acc) if TEMP.search(str(u.get("login", "")))]
+    for u in mine:
+        api("hosting/ftp/delete_account", token, ftp_id=u["ftp_id"])
+    if mine and any(TEMP.search(str(u.get("login", ""))) for u in users(token, acc)):
+        raise Stop(f"временный пользователь FTP не удалился. Удалите его в панели: в логине есть {MARK}")
+    return len(mine)
+
+
+def ensure_site(token, acc, create):
+    if has_site(token, acc):
+        return print(f"Сайт {SITE} на хостинге есть")
+    if not create:
+        raise Stop(f"сайта {SITE} на хостинге нет. Создайте его в панели или отметьте «Создать сайт» при запуске")
+    if not hosting.good(api("hosting/virtual/add_site", token, account_id=acc, name=SITE)):
+        raise Stop(f"хостинг не создал сайт {SITE}. Проверьте, что домен добавлен в аккаунт")
+    for _ in range(TRIES):
+        if has_site(token, acc):
+            return print(f"Сайт {SITE} создан")
+        time.sleep(WAIT)
+    raise Stop("сайт ещё создаётся. Запустите выпуск ещё раз через несколько минут")
+
+
+class FTPS(ftplib.FTP_TLS):
+    """Файлы идут в том же защищённом сеансе, что и команды: многие серверы требуют этого."""
+
+    def ntransfercmd(self, cmd, rest=None):
+        conn, size = ftplib.FTP.ntransfercmd(self, cmd, rest)
+        if self._prot_p:
+            conn = self.context.wrap_socket(conn, server_hostname=self.host, session=self.sock.session)
+        return conn, size
+
+
+def server(login):
+    return f"{login.lower()}.ftp.tools", 21
+
+
+def password():
+    abc = string.ascii_letters + string.digits
+    while True:
+        p = "".join(secrets.choice(abc) for _ in range(24))
+        if re.search("[a-z]", p) and re.search("[A-Z]", p) and re.search("[0-9]", p):
+            return p
+
+
+def connect(login, user, pw):
+    host, port = server(login)
+    f = FTPS(context=ssl.create_default_context(), timeout=30)
+    f.connect(host, port)
+    f.login(user, pw)  # сначала шифрование, потом пароль
+    f.prot_p()
+    return f
+
+
+def right_folder(f):
+    """Папка сайта, и только она. Чужая или общая папка сюда не подходит."""
+    try:
+        seen = {n.rstrip("/").rsplit("/", 1)[-1] for n in f.nlst()}
+    except ftplib.error_perm:
+        seen = set()
+    if any(re.fullmatch(r"(?!\.)[\w-]+(\.[\w-]+)*\.[a-z]{2,}", n, re.I) for n in seen):
+        return False  # видны папки сайтов: доступ шире, чем нужно
+    try:
+        here = f.pwd()
+        f.cwd("www")
+        f.cwd(here)
+        return True
+    except ftplib.all_errors:
+        return False
+
+
+def open_access(token, acc, login):
+    """Временный пользователь. Как API ждёт путь к папке, в открытом виде не описано, поэтому пробуем по очереди
+    и загружаем, только если внутри видна папка www этого сайта."""
+    refused = True
+    for home in (f"/home/{login}/{SITE}", f"/{SITE}", SITE):
+        name, pw = MARK + secrets.token_hex(3), password()
+        if not hosting.good(api("hosting/ftp/add_account", token, account_id=acc, login=name, password=pw,
+                                homedir=home, is_readonly=0)):
+            continue
+        refused = False
+        user = next((str(u["login"]) for u in users(token, acc) if str(u.get("login", "")).endswith(name)), None)
+        if user:
+            for n in range(TRIES // 2):
+                try:
+                    f = connect(login, user, pw)
+                except ssl.SSLError:
+                    raise Stop("сертификат сервера FTP не прошёл проверку, пароль не отправлен")
+                except ftplib.all_errors:
+                    time.sleep(WAIT)  # новый пользователь начинает работать не сразу
+                    continue
+                if right_folder(f):
+                    return f
+                f.close()
+                break
+        cleanup(token, acc)
+    if refused:
+        raise Stop("хостинг не дал создать временного пользователя FTP: у токена может не быть прав на это")
+    raise Stop("войти в папку сайта не удалось. Проверьте в панели, не ограничен ли FTP по адресам. Файлы не загружались")
+
+
+def order(p):
+    """Сначала запреты, потом остальное, страницы в конце."""
+    return (p.name != ".htaccess", p.suffix == ".html", str(p))
+
+
+def upload(f):
+    root = f.pwd().rstrip("/") + "/www"
+    files = sorted((p for p in FILES.rglob("*") if p.is_file()), key=order)
+    files = [p for p in files if not (p.parent.name == "data" and p.name != ".htaccess")]  # журнал формы живёт на сервере
+    done = {""}
+    for p in files:
+        rel = p.relative_to(FILES)
+        for d in reversed(rel.parents):
+            d = "" if str(d) == "." else d.as_posix()
+            if d not in done:
+                try:
+                    f.mkd(f"{root}/{d}")
+                except ftplib.error_perm:
+                    pass  # папка уже есть
+                done.add(d)
+        data, dst = p.read_bytes(), f"{root}/{rel.as_posix()}"
+        # Во временное имя, потом замена: посетитель не увидит половину файла
+        f.storbinary(f"STOR {dst}.new", io.BytesIO(data))
+        f.voidcmd("TYPE I")
+        if f.size(dst + ".new") != len(data):
+            raise Stop("файл загрузился не целиком, старый оставлен на месте")
+        if rel.name == "config.php":
+            try:
+                f.sendcmd(f"SITE CHMOD 640 {dst}.new")
+            except ftplib.all_errors:
+                print("::warning::Права на файл настроек не сузились, снаружи он закрыт правилом сервера")
+        f.rename(dst + ".new", dst)
+    print(f"Загружено файлов: {len(files)}")
+
+
+def main():
+    token = os.environ.pop("HOSTING_TOKEN", "").strip()
+    if not token:
+        raise Stop("не вписан секрет UKRAINE_COM_UA")
+    acc, login = account(token)
+    if "--cleanup" in sys.argv:
+        n = cleanup(token, acc)
+        return print("Временный доступ удалён" if n else "Временного доступа не осталось")
+    if not (FILES / "api/config.php").is_file():
+        raise Stop("настройки формы не собраны")
+    cleanup(token, acc)
+    ensure_site(token, acc, os.environ.get("CREATE_SITE") == "true")
+    try:
+        f = open_access(token, acc, login)
+        print("Временный доступ к папке сайта создан")
+        try:
+            upload(f)
+        finally:
+            f.close()
+    finally:
+        cleanup(token, acc)
+        print("Временный доступ удалён")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Stop as e:
+        print(f"::error::Выпуск остановлен: {e}")
+        raise SystemExit(1) from None
+    except Exception:
+        # Без подробностей: в тексте ошибки могли бы оказаться данные аккаунта
+        print("::error::Выпуск остановился на неожиданном ответе. Подробности скрыты, журнал открыт всем")
+        raise SystemExit(1) from None
