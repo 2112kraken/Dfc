@@ -36,7 +36,7 @@ for(const [pg,lg] of [['index.html','uk'],['en/index.html','en']]){
  $('t3-x').click();await tick();T(lg+' 3D closes',!dl.hasAttribute('open')&&!D.documentElement.classList.contains('lock'));
  D.querySelector('[data-t3="6"]').click();await tick();w.dispatchEvent(new w.PopStateEvent('popstate'));T(lg+' phone Back closes 3D',!dl.hasAttribute('open'));
  T(lg+' 10 rooms, all pictures lead to 3D',X.rooms.length===10&&[...D.querySelectorAll('.track figure')].every(f=>f.querySelector('[data-t3]')));
- T(lg+' 3D files exist',['club.bin','club.js','light-inside.webp','LICENSES.txt'].every(f=>fs.existsSync(path.join(S,'assets/3d',f)))&&fs.existsSync(path.join(S,path.dirname(pg),dl.dataset.src)));
+ T(lg+' 3D files exist',['club.bin','club.js','light-inside.webp','LICENSES.txt'].every(f=>fs.existsSync(path.join(S,'assets/3d',f)))&&fs.existsSync(path.join(S,path.dirname(pg),dl.dataset.src.split('?')[0])));
  const ids=[...D.querySelectorAll('[id]')].map(x=>x.id);T(lg+' unique ids',new Set(ids).size===ids.length);
  const broken=[...D.querySelectorAll('a[href^="#"]')].filter(a=>!$(a.getAttribute('href').slice(1)));T(lg+' anchors resolve',!broken.length);
  const files=[...D.querySelectorAll('img,link[rel~=icon],link[rel=stylesheet],link[rel=preload],script[src],a[href$=".html"]')].flatMap(x=>[(x.getAttribute('src')||x.getAttribute('href')),...(x.getAttribute('srcset')||'').split(',').map(s=>s.trim().split(' ')[0])]).filter(x=>x&&!/^http/.test(x)).map(f=>path.join(S,path.dirname(pg),f.split('?')[0])).filter(f=>!fs.existsSync(f));T(lg+' files exist',!files.length);if(files.length)console.log(files);

@@ -123,7 +123,7 @@ def body(t,b,otherhref,priv):
 def window3d(t,b):
     X=t['t3'];mb=''.join(f'<button type="button" data-m="{k}" aria-pressed="false">{e(x)}</button>' for k,x in X['modes'])
     return f'''
-<dialog class="t3" id="t3" aria-labelledby="t3-where" data-src="{b}assets/3d/club.bin" data-t="{e(json.dumps(X['js'],ensure_ascii=False))}">
+<dialog class="t3" id="t3" aria-labelledby="t3-where" data-src="{b}{v('assets/3d/club.bin')}" data-v="{v('assets/3d/club.js')[len('assets/3d/club.js'):]}" data-t="{e(json.dumps(X['js'],ensure_ascii=False))}">
   <div class="t3-top"><div><p id="t3-where" role="status">{e(X['h'])}</p><small>{e(X['note'])}</small></div><button type="button" id="t3-x" aria-label="{e(X['close'])}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3.4"><path d="M4 4l16 16M20 4L4 20"/></svg></button></div>
   <div class="t3-stage" id="t3-stage"><canvas id="t3-c" tabindex="0" role="application" aria-label="{e(X['canvas'])}"></canvas><div id="t3-pins" aria-hidden="true"></div><div id="t3-fade"></div>
     <button type="button" id="t3-map" hidden aria-label="{e(X['map'])}"></button><p id="t3-tip"></p>
