@@ -1,9 +1,9 @@
-"""Список доменов аккаунта, зашифрованный для того, кто запустил действие. Только чтение.
+"""Список доменов или ответы хостинга о сайте, зашифрованные для того, кто запустил действие. Только чтение.
 
 Журнал открытого репозитория видят все, поэтому названия в открытом виде не печатаются.
 Шифр одной длины при любом числе доменов. Открыть его может только владелец закрытого ключа.
 """
-import json, os, re, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile, zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -37,16 +37,30 @@ def domains(token):
     return found
 
 
+def site(token):
+    """Что хостинг отвечает о сайтах: нужно, когда выпуск не видит созданный сайт."""
+    ask = lambda a, post: hosting.fetch(f"{hosting.API}{a}/", token, post)
+    acc = ask("hosting/account/list", None)
+    out = {"account": acc}
+    for r in hosting.rows(acc[1])[:3]:
+        i = r.get("id") or r.get("account_id")
+        out[f"virtual {i}"] = ask("hosting/virtual/list", {"account_id": i, "page": 1})
+        out[f"ftp {i}"] = ask("hosting/ftp/list", {"account_id": i})
+    out["hosts"] = ask("get_services", {"type": "host"})
+    return out
+
+
 def main():
     token, cert = os.environ.pop("HOSTING_TOKEN", "").strip(), os.environ.get("CERT", "")
-    data = json.dumps(domains(token), ensure_ascii=False).encode()
+    what = site if os.environ.get("WHAT") == "site" else domains
+    data = zlib.compress(json.dumps(what(token), ensure_ascii=False).encode())
     if len(data) > SIZE:
         raise ValueError
     with tempfile.NamedTemporaryFile("w", suffix=".pem") as f:
         f.write("-----BEGIN CERTIFICATE-----\n" + cert + "\n-----END CERTIFICATE-----\n")
         f.flush()
         out = subprocess.run(["openssl", "cms", "-encrypt", "-binary", "-aes-256-cbc", "-outform", "PEM", f.name],
-                             input=data.ljust(SIZE), capture_output=True, check=True).stdout.decode()
+                             input=data.ljust(SIZE, b"\0"), capture_output=True, check=True).stdout.decode()
     print(out)
 
 

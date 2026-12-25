@@ -1,6 +1,6 @@
-name: Список доменов, зашифрованный
+name: Данные хостинга, зашифрованные
 
-# Только вручную и только чтение. Названия доменов в журнал идут шифром,
+# Только вручную и только чтение. Ответы хостинга в журнал идут шифром,
 # открыть его может лишь тот, чей сертификат указан при запуске.
 on:
   workflow_dispatch:
@@ -8,6 +8,11 @@ on:
       cert:
         description: Сертификат получателя, base64 одной строкой
         required: true
+      what:
+        description: Что прочитать
+        type: choice
+        options: [domains, site]
+        default: domains
 
 permissions:
   contents: read
@@ -24,4 +29,5 @@ jobs:
         env:
           HOSTING_TOKEN: ${{ secrets.UKRAINE_COM_UA }}
           CERT: ${{ inputs.cert }}
+          WHAT: ${{ inputs.what }}
         run: python3 src/list_domains.py
