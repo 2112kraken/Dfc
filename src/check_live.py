@@ -19,6 +19,22 @@ def get(url, data=None, insecure=False):
         return 0, type(getattr(e, "reason", e)).__name__, {}, b""
 
 
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a):
+        return None
+
+
+def hop(url):
+    """Первый ответ, без перехода дальше: код и куда посылает."""
+    try:
+        with urllib.request.build_opener(Stay).open(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 site-check"}), timeout=20) as r:
+            return r.status, "", r.headers.get("Server", "")
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Location", ""), e.headers.get("Server", "")
+    except Exception as e:
+        return 0, type(e).__name__, ""
+
+
 def say(name, ok, must=True):
     global bad
     bad += must and not ok
@@ -31,9 +47,13 @@ for base in (f"http://{HOST}", f"http://www.{HOST}", f"https://{HOST}", f"https:
     if not code:
         print("     причина:", url)
 
-for base in (HOST, f"www.{HOST}"):
-    url = get(f"http://{base}/en/")[1]
-    say(f"http://{base} переводит на https, страница та же", url.startswith("https://") and url.endswith("/en/"), must=False)
+for path in ("/", "/en/", "/api/signup.php"):
+    code, to, server = hop(f"http://{HOST}{path}")
+    say(f"http://{HOST}{path} переводит на https", code in (301, 302, 307, 308) and to.startswith("https://"), must=False)
+    print("     первый ответ:", code, to, server)
+
+if "--redirect" in sys.argv:
+    raise SystemExit
 
 root = f"https://{HOST}"
 same = total = closed = 0

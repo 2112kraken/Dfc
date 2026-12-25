@@ -3,6 +3,11 @@ name: Проверить выпущенный сайт
 # Только вручную. Открывает сайт как обычный посетитель, заявок не отправляет, секретов не видит.
 on:
   workflow_dispatch:
+    inputs:
+      redirect_only:
+        description: Проверить только переход на https
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,4 +20,4 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: python3 src/check_live.py
+      - run: python3 src/check_live.py ${{ inputs.redirect_only && '--redirect' || '' }}
