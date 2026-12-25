@@ -9,6 +9,9 @@ on:
         description: Создать сайт dobro.kiev.ua на хостинге, если его там ещё нет
         type: boolean
         default: false
+      cert:
+        description: Необязательно. Сертификат, чтобы прочитать ответы хостинга при ошибке
+        required: false
 
 permissions:
   contents: read
@@ -54,6 +57,7 @@ jobs:
         env:
           HOSTING_TOKEN: ${{ secrets.UKRAINE_COM_UA }}
           CREATE_SITE: ${{ inputs.create_site }}
+          CERT: ${{ inputs.cert }}
         run: python3 -u src/release.py
 
       - name: Убедиться, что временный доступ удалён

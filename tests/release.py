@@ -76,13 +76,13 @@ class Host:
             d.mkdir(parents=True, exist_ok=True)
             self.n += 1
             u = f"{LOGIN}_{post['login']}"
-            self.users[self.n] = {"ftp_id": self.n, "login": u, "homedir": h}
+            self.users[self.n] = {"ftp_id": self.n, "login": post["login"], "login_full": u, "homedir": h}
             auth.add_user(u, "other" if self.blocked else post["password"], str(d), perm="elradfmwMT")
             return ok({})
         if a == "hosting/ftp/delete_account":
             assert post["ftp_id"] != 7, "удаляет чужого пользователя"
             if not self.keep:
-                auth.remove_user(self.users.pop(post["ftp_id"])["login"])
+                auth.remove_user(self.users.pop(post["ftp_id"])["login_full"])
             return ok({})
         raise AssertionError("неожиданное действие " + a)
 
@@ -155,8 +155,8 @@ check("вход закрыт: понятная остановка", "огран�
 check("чужой сертификат: пароль не отправлен", "сертификат" in run(Host("abs"), trust=False))
 check("пользователь не удалился: об этом сказано", "Удалите его" in run(Host("abs", keep=True)))
 h = Host("abs")
-h.users[8] = {"ftp_id": 8, "login": f"{LOGIN}_{r.MARK}0a1b2c", "homedir": ""}
-auth.add_user(h.users[8]["login"], "x", str(h.home))
+h.users[8] = {"ftp_id": 8, "login": f"{r.MARK}0a1b2c", "login_full": f"{LOGIN}_{r.MARK}0a1b2c", "homedir": ""}
+auth.add_user(h.users[8]["login_full"], "x", str(h.home))
 check("уборка удаляет только своих", run(h, args=["--cleanup"]) == "" and list(h.users) == [7])
 try:
     r.api("hosting/account/delete", TOKEN)

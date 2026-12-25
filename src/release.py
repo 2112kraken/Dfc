@@ -7,7 +7,7 @@
   python3 src/release.py            выпустить
   python3 src/release.py --cleanup  удалить временных пользователей, если они остались
 """
-import ftplib, io, os, re, secrets, ssl, string, sys, time
+import ftplib, io, json, os, re, secrets, ssl, string, sys, time, zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -18,7 +18,7 @@ FILES = Path(__file__).parent.parent / "site"
 MARK = "dfcrel"
 TEMP = re.compile(rf"(^|_){MARK}[0-9a-f]{{6}}$")
 WAIT = 15  # пауза между попытками, секунд
-TRIES = 12
+TRIES = 4
 
 # Других действий этот сценарий сделать не может, хотя токен умеет больше
 ALLOWED = {
@@ -31,11 +31,25 @@ class Stop(Exception):
     """Понятная причина остановки, без данных аккаунта."""
 
 
+ANSWERS = []  # ответы на изменения: в журнал они идут только шифром и только если при запуске дан сертификат
+
+
 def api(action, token, **params):
     if action not in ALLOWED:
         raise Stop("действие не разрешено этому сценарию")
     post = None if action == "hosting/account/list" else params
-    return hosting.fetch(f"{hosting.API}{action}/", token, post)[1]
+    code, answer = hosting.fetch(f"{hosting.API}{action}/", token, post)
+    if action.rsplit("/", 1)[-1] in ("add_site", "add_account", "delete_account"):
+        text = json.dumps([action, code, answer], ensure_ascii=False)
+        ANSWERS.append(text.replace(str(params.get("password") or "\0"), "***")[:3000])
+    return answer
+
+
+def show_answers():
+    cert = os.environ.get("CERT", "").strip()
+    if cert and ANSWERS:
+        import list_domains
+        print(list_domains.seal(zlib.compress(json.dumps(ANSWERS, ensure_ascii=False).encode()), cert))
 
 
 def account(token):
@@ -170,7 +184,7 @@ def open_access(token, acc, login):
                                 homedir=home, is_readonly=0)):
             continue
         refused = False
-        user = next((str(u["login"]) for u in users(token, acc) if str(u.get("login", "")).endswith(name)), None)
+        user = next((str(u.get("login_full") or u["login"]) for u in users(token, acc) if str(u.get("login", "")).endswith(name)), None)
         if user:
             for n in range(TRIES // 2):
                 try:
@@ -263,10 +277,13 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+        show_answers()
     except Stop as e:
         print(f"::error::Выпуск остановлен: {e}")
+        show_answers()
         raise SystemExit(1) from None
     except Exception:
+        show_answers()
         # Без подробностей: в тексте ошибки могли бы оказаться данные аккаунта
         print("::error::Выпуск остановился на неожиданном ответе. Подробности скрыты, журнал открыт всем")
         raise SystemExit(1) from None

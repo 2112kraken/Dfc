@@ -50,18 +50,22 @@ def site(token):
     return out
 
 
-def main():
-    token, cert = os.environ.pop("HOSTING_TOKEN", "").strip(), os.environ.get("CERT", "")
-    what = site if os.environ.get("WHAT") == "site" else domains
-    data = zlib.compress(json.dumps(what(token), ensure_ascii=False).encode())
+def seal(data, cert):
+    """Шифр одной длины, открыть его может только владелец закрытого ключа."""
     if len(data) > SIZE:
         raise ValueError
     with tempfile.NamedTemporaryFile("w", suffix=".pem") as f:
         f.write("-----BEGIN CERTIFICATE-----\n" + cert + "\n-----END CERTIFICATE-----\n")
         f.flush()
-        out = subprocess.run(["openssl", "cms", "-encrypt", "-binary", "-aes-256-cbc", "-outform", "PEM", f.name],
-                             input=data.ljust(SIZE, b"\0"), capture_output=True, check=True).stdout.decode()
-    print(out)
+        return subprocess.run(["openssl", "cms", "-encrypt", "-binary", "-aes-256-cbc", "-outform", "PEM", f.name],
+                              input=data.ljust(SIZE, b"\0"), capture_output=True, check=True).stdout.decode()
+
+
+def main():
+    token, cert = os.environ.pop("HOSTING_TOKEN", "").strip(), os.environ.get("CERT", "")
+    what = site if os.environ.get("WHAT") == "site" else domains
+    data = zlib.compress(json.dumps(what(token), ensure_ascii=False).encode())
+    print(seal(data, cert))
 
 
 if __name__ == "__main__":
