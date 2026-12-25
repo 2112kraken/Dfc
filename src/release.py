@@ -7,7 +7,7 @@
   python3 src/release.py            выпустить
   python3 src/release.py --cleanup  удалить временных пользователей, если они остались
 """
-import ftplib, io, json, os, re, secrets, ssl, string, sys, time, zlib
+import ftplib, io, json, os, re, secrets, ssl, string, sys, time, traceback, zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -188,7 +188,7 @@ def open_access(token, acc, login):
     refused = True
     taken = {str(u.get("login", "")).rsplit("_", 1)[-1] for u in users(token, acc)}
     for full, size in ((False, 8), (True, 8), (False, 6), (True, 6), (False, 12)):
-        for home in (f"/home/{login}/{SITE}", f"/{SITE}", SITE):
+        for home in (f"/{SITE}", f"/home/{login}/{SITE}", SITE):
             name, pw = MARK + "".join(secrets.choice(string.ascii_lowercase) for _ in range(size - len(MARK))), password()
             if name in taken:
                 continue
@@ -233,6 +233,7 @@ def empty_enough(f):
         seen = {n.rstrip("/").rsplit("/", 1)[-1] for n in f.nlst("www")} - {".", ".."}
     except ftplib.error_perm:
         seen = set()  # так некоторые серверы отвечают на пустую папку
+    ANSWERS.append("www: " + ", ".join(sorted(seen)[:60]))
     return {"assets", "api"} <= seen or not seen - {"index.html", "index.htm", "cgi-bin", ".htaccess", ".well-known"}
 
 
@@ -306,6 +307,7 @@ if __name__ == "__main__":
         show_answers()
         raise SystemExit(1) from None
     except Exception:
+        ANSWERS.append(traceback.format_exc()[-3000:])
         show_answers()
         # Без подробностей: в тексте ошибки могли бы оказаться данные аккаунта
         print("::error::Выпуск остановился на неожиданном ответе. Подробности скрыты, журнал открыт всем")
