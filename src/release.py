@@ -20,6 +20,7 @@ MARK = "dfc"
 STATE = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "dfc-release-users"
 WAIT = 15  # пауза между попытками, секунд
 TRIES = 4
+RETRIES, PAUSE = 6, 5  # повторы на один файл и шаг ожидания, секунд
 
 # Других действий этот сценарий сделать не может, хотя токен умеет больше
 ALLOWED = {
@@ -202,9 +203,9 @@ def open_access(token, acc, login):
             if not hosting.good(answer):
                 continue
             refused = False
-            f = enter(token, acc, login, name, pw)
+            f, again = enter(token, acc, login, name, pw)
             if f:
-                return f
+                return f, again
             cleanup(token, acc)
     if refused:
         raise Stop("хостинг не дал создать временного пользователя FTP")
@@ -222,10 +223,10 @@ def enter(token, acc, login, name, pw):
             time.sleep(WAIT)  # новый пользователь начинает работать не сразу
             continue
         if right_folder(f):
-            return f
+            return f, lambda: connect(login, user, pw)
         f.close()
-        return None
-    return None
+        break
+    return None, None
 
 
 def empty_enough(f):
@@ -248,34 +249,52 @@ def order(p):
     return (p.name != ".htaccess", p.suffix == ".html", str(p))
 
 
-def upload(f):
+def put(f, dst, data, private):
+    # Во временное имя, потом замена: посетитель не увидит половину файла
+    f.storbinary(f"STOR {dst}.new", io.BytesIO(data))
+    f.voidcmd("TYPE I")
+    if f.size(dst + ".new") != len(data):
+        raise EOFError
+    if private:
+        try:
+            f.sendcmd(f"SITE CHMOD 640 {dst}.new")
+        except ftplib.error_perm:
+            print("::warning::Права на файл настроек не сузились, снаружи он закрыт правилом сервера")
+    f.rename(dst + ".new", dst)
+
+
+def upload(f, again):
     root = f.pwd().rstrip("/") + "/www"
     files = sorted((p for p in FILES.rglob("*") if p.is_file()), key=order)
     files = [p for p in files if not (p.parent.name == "data" and p.name != ".htaccess")]  # журнал формы живёт на сервере
     done = {""}
     for p in files:
         rel = p.relative_to(FILES)
-        for d in reversed(rel.parents):
-            d = "" if str(d) == "." else d.as_posix()
-            if d not in done:
-                try:
-                    f.mkd(f"{root}/{d}")
-                except ftplib.error_perm:
-                    pass  # папка уже есть
-                done.add(d)
-        data, dst = p.read_bytes(), f"{root}/{rel.as_posix()}"
         AT[:] = [rel.as_posix()]
-        # Во временное имя, потом замена: посетитель не увидит половину файла
-        f.storbinary(f"STOR {dst}.new", io.BytesIO(data))
-        f.voidcmd("TYPE I")
-        if f.size(dst + ".new") != len(data):
-            raise Stop("файл загрузился не целиком, старый оставлен на месте")
-        if rel.name == "config.php":
+        for n in range(RETRIES + 1):
             try:
-                f.sendcmd(f"SITE CHMOD 640 {dst}.new")
+                if f is None:
+                    f = again()
+                for d in reversed(rel.parents):
+                    d = "" if str(d) == "." else d.as_posix()
+                    if d not in done:
+                        try:
+                            f.mkd(f"{root}/{d}")
+                        except ftplib.error_perm:
+                            pass  # папка уже есть
+                        done.add(d)
+                put(f, f"{root}/{rel.as_posix()}", p.read_bytes(), rel.name == "config.php")
+                break
             except ftplib.all_errors:
-                print("::warning::Права на файл настроек не сузились, снаружи он закрыт правилом сервера")
-        f.rename(dst + ".new", dst)
+                if n == RETRIES:
+                    raise
+                # Хостинг ограничивает частые соединения: ждём и заходим заново
+                if f is not None:
+                    f.close()
+                f = None
+                time.sleep(PAUSE * (n + 1))
+    if f is not None:
+        f.close()
     print(f"Загружено файлов: {len(files)}")
 
 
@@ -292,12 +311,12 @@ def main():
     cleanup(token, acc)
     ensure_site(token, acc, os.environ.get("CREATE_SITE") == "true")
     try:
-        f = open_access(token, acc, login)
+        f, again = open_access(token, acc, login)
         print("Временный доступ к папке сайта создан")
         try:
             if not empty_enough(f):
                 raise Stop("в папке сайта уже лежат другие файлы. Они не тронуты, посмотрите, что это")
-            upload(f)
+            upload(f, again)
         finally:
             f.close()
     finally:

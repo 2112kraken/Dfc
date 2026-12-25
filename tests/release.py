@@ -94,6 +94,7 @@ class Host:
 
 def run(h, create=False, trust=True, args=(), left=(7,)):
     r.hosting.fetch, r.server, r.FILES, r.WAIT = h.fetch, lambda _: ("localhost", PORT), files, 0
+    r.PAUSE = 0
     os.environ.update(HOSTING_TOKEN=TOKEN, CREATE_SITE=str(create).lower())
     os.environ.pop("SSL_CERT_FILE", None)
     if trust:
@@ -153,6 +154,19 @@ check("доступ шире одного сайта: ничего не загр
 h = Host("abs")
 (h.home / r.SITE / "www/wp-config.php").write_text("чужое")
 check("в папке чужие файлы: не тронуты", "другие файлы" in run(h) and [p.name for p in (h.home / r.SITE / "www").iterdir()] == ["wp-config.php"])
+real, left = r.FTPS.ntransfercmd, [0]
+
+
+def flaky(self, cmd, rest=None):
+    left[0] += cmd.startswith("STOR")
+    if cmd.startswith("STOR") and left[0] % 7 == 0:
+        raise ConnectionRefusedError
+    return real(self, cmd, rest)
+
+
+h, r.FTPS.ntransfercmd = Host("abs"), flaky
+check("хостинг обрывает соединения: всё равно всё загружено", run(h) == "" and same(h) and left[0] > 60)
+r.FTPS.ntransfercmd = real
 h = Host("abs")
 (h.home / r.SITE / "www/api").mkdir()
 shutil.copy(files / ".htaccess", h.home / r.SITE / "www/.htaccess")
