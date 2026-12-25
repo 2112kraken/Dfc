@@ -3,7 +3,7 @@
 Журнал GitHub Actions открытого репозитория видят все, поэтому наружу идут только «да» и «нет»:
 ни токена, ни логинов, ни адресов серверов, ни ответов API, даже при ошибке.
 """
-import json, os, re, socket, urllib.parse, urllib.request
+import json, os, re, socket, ssl, urllib.parse, urllib.request
 
 SITE = "dobro.win"
 API = "https://adm.tools/action/"
@@ -84,6 +84,50 @@ def ftps(host):
         return False
 
 
+def cert_ok(host):
+    """Сертификат сервера FTP настоящий и выдан на это имя."""
+    try:
+        with socket.create_connection((host, 21), timeout=8) as s:
+            s.settimeout(8)
+            s.recv(1000)
+            s.sendall(b"AUTH TLS\r\n")
+            s.recv(300)
+            with ssl.create_default_context().wrap_socket(s, server_hostname=host):
+                return True
+    except Exception:
+        return False
+
+
+def shape(v, f, w, login):
+    """Как устроены ответы API: только «да» и «нет», без значений."""
+    print("\nУстройство ответов")
+    has = lambda rs, *names: bool(rs) and all(any(n in r for n in names) for r in rs)
+    say("в списке сайтов есть записи", v)
+    say("у сайта есть host_id", has(v, "host_id"))
+    say("у сайта есть id", has(v, "id"))
+    say("у сайта есть virtual_domain_id", has(v, "virtual_domain_id"))
+    say("у сайта есть name", has(v, "name"))
+    say("у сайта есть host", has(v, "host"))
+    say("у сайта есть domain", has(v, "domain"))
+    say("внутри сайта вложенный список", any(isinstance(x, (list, dict)) for r in v for x in r.values()))
+    say("в списке FTP есть записи", f)
+    say("у FTP есть id", has(f, "id"))
+    say("у FTP есть ftp_id", has(f, "ftp_id"))
+    say("у FTP есть login", has(f, "login"))
+    say("у FTP есть homedir", has(f, "homedir"))
+    homes = [str(r["homedir"]) for r in f if r.get("homedir")]
+    say("папка FTP начинается с /home/", any(h.startswith("/home/") for h in homes))
+    say("папка FTP начинается с /", any(h.startswith("/") for h in homes))
+    say("папка FTP записана без / в начале", any(not h.startswith("/") for h in homes))
+    names = [str(r.get("login", "")) for r in f]
+    say("логин FTP начинается с логина хостинга и _", any(n.startswith(login + "_") for n in names))
+    r = w.get("response") if isinstance(w, dict) else None
+    flags = [x for k, x in walk(r) if k in ("active", "is_active", "enabled", "status")]
+    say("в защите FTP есть признак включения", flags)
+    say("ограничение FTP по адресам включено", any(str(x).lower() in ("1", "true", "on", "enabled") for x in flags))
+    say("в защите FTP записаны адреса", any(isinstance(x, str) and re.fullmatch(r"[0-9.]+(/\d+)?", x) and x.count(".") == 3 for _, x in walk(r)))
+
+
 def main():
     # Сценарий передаёт сюда один секрет, токен хостинга. Остальные секреты эта проверка не видит.
     token = os.environ.pop("HOSTING_TOKEN", "")
@@ -116,6 +160,7 @@ def main():
     logins = [x for x in logins if re.fullmatch(r"[a-z0-9_-]{2,32}", x, re.I)]
     say("логин аккаунта читается", logins)
     found = readable = ftp = limits = folder = False
+    vh, fl, al = [], [], {}
     for i in ids[:10]:
         for page in range(1, 16):
             _, v = fetch(API + "hosting/virtual/list/", token, {"account_id": i, "page": page})
@@ -124,10 +169,13 @@ def main():
             readable = True
             found = found or mentions(v, SITE)
             folder = folder or any(re.search(r"root|dir|path", k, re.I) and v2 for k, v2 in walk(v))
+            vh = vh or rows(v)
             if found or not rows(v):
                 break
-        ftp = ftp or good(fetch(API + "hosting/ftp/list/", token, {"account_id": i})[1])
-        limits = limits or good(fetch(API + "hosting/ftp/access_list/", token, {"account_id": i})[1])
+        a = fetch(API + "hosting/ftp/list/", token, {"account_id": i})[1]
+        ftp, fl = ftp or good(a), fl or rows(a)
+        b = fetch(API + "hosting/ftp/access_list/", token, {"account_id": i})[1]
+        limits, al = limits or good(b), al or b
     say("список сайтов читается", readable)
     say(f"сайт {SITE} на хостинге создан", found)
     say("API называет папку сайта", folder)
@@ -163,6 +211,8 @@ def main():
     say("SSH отвечает", any(port(h, 22)[1].startswith(b"SSH-") for h in hosts))
     say("FTP отвечает", any(port(h, 21)[1].startswith(b"220") for h in hosts))
     say("FTP умеет шифрование", any(ftps(h) for h in hosts))
+    say("сертификат FTP настоящий", any(cert_ok(h) for h in hosts))
+    shape(vh, fl, al, (logins or [""])[0])
 
 
 if __name__ == "__main__":
