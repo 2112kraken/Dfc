@@ -42,8 +42,26 @@ window.dobroInit=function(){
     $('prev').onclick=function(){go(-1)};$('next').onclick=function(){go(1)};
     tr.onkeydown=function(e){if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();go(e.key==='ArrowRight'?1:-1)}};
   }
+  tour();
   form();
 };
+// 3D-модель клубу: вікно відкривається одразу, модель вантажиться лише після натискання
+function tour(){
+  var d=$('t3');if(!d)return;
+  var hist=false,preview=root.hasAttribute('data-preview');
+  function close(){if(d.close)d.close();else{d.removeAttribute('open');d.dispatchEvent(new Event('close'))}}
+  function back(){if(d.open||d.hasAttribute('open')){hist=false;close()}}
+  d.addEventListener('close',function(){root.classList.remove('lock');window.removeEventListener('popstate',back);if(hist){hist=false;history.back()}});
+  $('t3-x').onclick=close;
+  function open(view){
+    if(d.showModal)d.showModal();else d.setAttribute('open','');
+    root.classList.add('lock');
+    // кнопка «Назад» на телефоні закриває модель, а не сайт
+    if(!preview)try{history.pushState({t3:1},'');hist=true;window.addEventListener('popstate',back)}catch(e){hist=false}
+    import('./3d/club.js').then(function(m){return m.start(d,view)}).catch(function(e){console.error(e);$('t3-lt').textContent=JSON.parse(d.dataset.t).fail;$('t3-lb').hidden=true});
+  }
+  document.querySelectorAll('[data-t3]').forEach(function(b){b.onclick=function(){var v=b.dataset.t3;open(+v||v)}});
+}
 function form(){
   var f=$('form');if(!f)return;
   var M=JSON.parse(f.dataset.msgs),t0=Date.now(),preview=root.hasAttribute('data-preview'),busy=false;

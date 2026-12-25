@@ -31,7 +31,15 @@ T = {
   club_h='Клуб ще не збудований. Але його вже видно',
   club_p='Це візуалізація майбутнього клубу. Планування та обладнання ще можуть змінитися.',
   viz='Візуалізація',
-  gal=[('cutaway','Клуб без даху'),('ring','Ринг'),('bags','Зона мішків'),('gym','Тренажерний зал'),('turf','Функціональна зона'),('reception','Рецепція'),('lounge','Лаунж'),('locker','Роздягальня'),('sauna','Сауна'),('massage','Масаж')],
+  t3=dict(
+    h='Зайдіть усередину', p='Клуб у 3D: крутіть його пальцем, заглядайте в кімнати, пройдіться від входу до рингу.',
+    btn='Відкрити 3D', size='Завантажить близько 1 МБ', go='Зайти в 3D', alt='Візуалізація: клуб без даху, видно ринг, зал і кімнати',
+    note='Візуалізація. Планування ще може змінитися.', close='Закрити 3D', canvas='3D-модель клубу. Стрілки повертають вигляд, W і S рухають уперед і назад.', rooms_l='Кімнати', map='Міні-план: торкніться, щоб перейти',
+    js=dict(load='Завантажуємо клуб', fail='3D не відкрилося. Перевірте інтернет і спробуйте ще раз або погляньте на картинки на сайті.', plan='Клуб без даху', outside='Клуб зовні', front='Перед входом', hall='Коридор', walk='Прогулянка', stop='Стоп',
+      tips=dict(outside='Крутіть одним пальцем, наближайте двома', plan='Торкніться кімнати, щоб зайти', inside='Проведіть, щоб озирнутися. Торкніться підлоги, щоб пройти'),
+      rooms=['Тренажерний зал','Ринг','Мішки і функціонал','Чоловіча роздягальня','Жіноча роздягальня','Сауна','Масаж','Тренерська','Рецепція і лаунж','Технічна кімната']),
+    modes=[('plan','Без даху'),('outside','Зовні'),('inside','Всередині')]),
+  gal=[('ring','Ринг'),('bags','Зона мішків'),('gym','Тренажерний зал'),('turf','Функціональна зона'),('reception','Рецепція'),('lounge','Лаунж'),('locker','Роздягальня'),('sauna','Сауна'),('massage','Масаж')],
   prev='Попереднє зображення', next='Наступне зображення', gal_label='Візуалізації клубу',
   stamp='Попередньо',
   sch_h='Розклад',
@@ -117,7 +125,15 @@ T = {
   club_h='The club isn’t built yet. You can already see it',
   club_p='This is a visualisation of the future club. The layout and equipment may still change.',
   viz='Visualisation',
-  gal=[('cutaway','The club with the roof off'),('ring','Ring'),('bags','Bag area'),('gym','Gym floor'),('turf','Functional area'),('reception','Reception'),('lounge','Lounge'),('locker','Changing room'),('sauna','Sauna'),('massage','Massage')],
+  t3=dict(
+    h='Step inside', p='The club in 3D: spin it with a finger, look into the rooms, walk from the door to the ring.',
+    btn='Open 3D', size='Downloads about 1 MB', go='See it in 3D', alt='Visualisation: the club with the roof off, showing the ring, the gym and the rooms',
+    note='Visualisation. The layout may still change.', close='Close 3D', canvas='3D model of the club. Arrow keys turn the view, W and S move forward and back.', rooms_l='Rooms', map='Mini plan: tap to go there',
+    js=dict(load='Loading the club', fail='The 3D view didn’t open. Check your internet and try again, or look at the pictures on the site.', plan='The club, roof off', outside='The club from outside', front='At the entrance', hall='Corridor', walk='Walk around', stop='Stop',
+      tips=dict(outside='Drag to turn, pinch to zoom', plan='Tap a room to step in', inside='Drag to look around. Tap the floor to walk there'),
+      rooms=['Gym floor','Ring','Bags and functional','Men’s changing room','Women’s changing room','Sauna','Massage','Coaches’ room','Reception and lounge','Technical room']),
+    modes=[('plan','Roof off'),('outside','Outside'),('inside','Inside')]),
+  gal=[('ring','Ring'),('bags','Bag area'),('gym','Gym floor'),('turf','Functional area'),('reception','Reception'),('lounge','Lounge'),('locker','Changing room'),('sauna','Sauna'),('massage','Massage')],
   prev='Previous picture', next='Next picture', gal_label='Visualisations of the club',
   stamp='Preliminary',
   sch_h='Schedule',
@@ -179,6 +195,9 @@ T = {
   ],
 ),
 }
+
+# Картинка галереи -> ракурс в 3D-модели (см. VIEWS в src/3d/scene.js)
+VIEW3D = {'ring':2,'bags':3,'gym':1,'turf':'turf','reception':9,'lounge':'lounge','locker':4,'sauna':6,'massage':7}
 
 PRICE_VALUES = ['3 400','2 900','2 400','2 000','1 400','350','1 000']
 

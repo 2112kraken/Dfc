@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import sys,os,json,html,shutil
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from content import T,PRICE_VALUES,SCHEDULE,INDEX
+from content import T,PRICE_VALUES,SCHEDULE,VIEW3D,INDEX
 ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..');SITE=os.path.join(ROOT,'site')
 e=lambda s:html.escape(s,quote=True)
 GEO='https://www.google.com/maps/search/?api=1&amp;query=50.3265789%2C30.6454282'
@@ -34,7 +34,8 @@ def contact_rows(t):
 def body(t,b,otherhref,priv):
     L=t['lang']
     posters=''.join(f'''<article class="poster">{pic(im,'',b,'(max-width:700px) 92vw, (max-width:1100px) 46vw, 24vw')}<div><h3>{e(h)}</h3><p>{e(p)}</p></div></article>''' for im,k,h,p in t['tr'])
-    gal=''.join(f'<figure>{pic(n,t["viz"]+": "+c,b,"(max-width:700px) 86vw, 760px")}<figcaption>{e(c)}</figcaption></figure>' for n,c in t['gal'])
+    gal=''.join(f'<figure>{pic(n,t["viz"]+": "+c,b,"(max-width:700px) 86vw, 760px")}<figcaption>{e(c)}<button type="button" class="in3d" data-t3="{VIEW3D[n]}">{e(t["t3"]["go"])}</button></figcaption></figure>' for n,c in t['gal'])
+    X=t['t3']
     flt=''.join(f'<button type="button" id="flt-{k}" data-f="{k}" aria-pressed="{"true" if k=="all" else "false"}">{e(x)}</button>' for k,x in t['flt'])
     cols=''
     for d,slots in zip(t['days'],SCHEDULE):
@@ -70,6 +71,7 @@ def body(t,b,otherhref,priv):
 </section>
 <section class="club" id="club">
   <div class="facade">{pic('facade',t['viz']+': Dobro Fight Club',b,'100vw')}<div class="cap"><h2>{e(t['club_h'])}</h2><p>{e(t['club_p'])}</p></div></div>
+  <div class="enter">{pic('cutaway',X['alt'],b,'100vw')}<div class="say"><h3>{e(X['h'])}</h3><p>{e(X['p'])}</p><div class="do"><button type="button" class="btn" id="open3d" data-t3="plan">{e(X['btn'])}</button><small>{e(X['size'])}</small></div></div></div>
   <div class="gal"><div class="track" id="track" tabindex="0" role="region" aria-label="{e(t['gal_label'])}">{gal}</div>
   <div class="arrows"><button type="button" id="prev" aria-label="{e(t['prev'])}">←</button><button type="button" id="next" aria-label="{e(t['next'])}">→</button></div></div>
 </section>
@@ -115,7 +117,17 @@ def body(t,b,otherhref,priv):
   <figure class="map"><img src="{b}assets/img/map.webp" width="1440" height="1452" loading="lazy" alt="{e(t['map_alt'])}"><span class="pin" aria-hidden="true"><img src="{b}assets/img/icon.svg" width="60" height="60" alt=""></span><figcaption>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></figcaption></figure>
 </section>
 </main>
-{footer(t,b,'',priv)}'''
+{footer(t,b,'',priv)}{window3d(t,b)}'''
+def window3d(t,b):
+    X=t['t3'];mb=''.join(f'<button type="button" data-m="{k}" aria-pressed="false">{e(x)}</button>' for k,x in X['modes'])
+    return f'''
+<dialog class="t3" id="t3" aria-labelledby="t3-where" data-src="{b}assets/3d/club.bin" data-t="{e(json.dumps(X['js'],ensure_ascii=False))}">
+  <div class="t3-top"><div><p id="t3-where" role="status">{e(X['h'])}</p><small>{e(X['note'])}</small></div><button type="button" id="t3-x" aria-label="{e(X['close'])}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3.4"><path d="M4 4l16 16M20 4L4 20"/></svg></button></div>
+  <div class="t3-stage" id="t3-stage"><canvas id="t3-c" tabindex="0" role="application" aria-label="{e(X['canvas'])}"></canvas><div id="t3-pins" aria-hidden="true"></div><div id="t3-fade"></div>
+    <button type="button" id="t3-map" hidden aria-label="{e(X['map'])}"></button><p id="t3-tip"></p>
+    <div id="t3-load"><strong id="t3-lt">{e(X['js']['load'])}</strong><i id="t3-lb"></i></div></div>
+  <div class="t3-bar"><div id="t3-rooms" role="group" aria-label="{e(X['rooms_l'])}"></div><div id="t3-modes">{mb}<button type="button" id="t3-tour">{e(X['js']['walk'])}</button></div></div>
+</dialog>'''
 def privacy(t,b,home,otherhref):
     bl=''.join(f'<h2>{e(h)}</h2><p>{e(p).replace("support@dobro.kiev.ua","<a href=mailto:support@dobro.kiev.ua>support@dobro.kiev.ua</a>")}</p>' for h,p in t['pv_blocks'])
     return f'''{header(t,b,home,otherhref).replace(f'data-view="{t["other"]}"',f'data-view="{t["other"]}-privacy"')}

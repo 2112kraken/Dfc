@@ -7,6 +7,7 @@
 - `site/api/signup.php`: приём заявок, отправка на почту и в Telegram
 - `src/content.py`: все тексты, цены и расписание на двух языках
 - `src/build.py`: собирает страницы из текстов
+- `src/3d/`: 3D-модель клуба, как собрать, написано там же в `README.md`
 - `src/release.py`: выпуск на хостинг через токен
 - `docs/запуск.md`: как подключить бота, почту и хостинг
 
@@ -37,4 +38,4 @@
 
 ## Лицензии
 
-Шрифты Sofia Sans Extra Condensed и Onest: SIL Open Font License, тексты в `site/assets/fonts/`. Отправка почты: PHPMailer 7.4.1, LGPL 2.1, текст в `site/api/lib/`. Карта: © OpenStreetMap contributors, CC BY-SA 2.0.
+3D: three.js и fflate, MIT, тексты в `site/assets/3d/LICENSES.txt`. Шрифты Sofia Sans Extra Condensed и Onest: SIL Open Font License, тексты в `site/assets/fonts/`. Отправка почты: PHPMailer 7.4.1, LGPL 2.1, текст в `site/api/lib/`. Карта: © OpenStreetMap contributors, CC BY-SA 2.0.
