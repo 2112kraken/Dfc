@@ -44,7 +44,8 @@ export async function start(dlg, view) {
   try {
     await load(new URL(dlg.dataset.src, document.baseURI).href, (p) => $('lb').style.setProperty('--p', Math.round(p * 100) + '%'));
     if (live.has(dlg)) return;
-    const cv = $('c'), R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+    const cv = $('c'); let R;
+    try { R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch (e) { e.nogl = true; throw e; }
     R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = data.exposure;
     const tex = {};
     for (const n of TEX) {
@@ -55,7 +56,7 @@ export async function start(dlg, view) {
     }
     const v = run(data, buildScene(data, tex), R, $, T, dlg);
     live.set(dlg, v); box.hidden = true; v.open(view);
-  } catch (e) { console.error(e); $('lt').textContent = T.fail; $('lb').hidden = true; }
+  } catch (e) { console.error(e); $('lt').textContent = e.nogl ? T.nogl : T.fail; $('lb').hidden = true; }
 }
 
 // ---------- просмотр ----------
