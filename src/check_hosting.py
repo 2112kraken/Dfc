@@ -1,0 +1,164 @@
+"""Проверка: годится ли токен хостинга для выпуска сайта. Только чтение, ничего не меняет.
+
+Журнал GitHub Actions открытого репозитория видят все, поэтому наружу идут только «да» и «нет»:
+ни токена, ни логинов, ни адресов серверов, ни ответов API, даже при ошибке.
+"""
+import json, os, re, socket, urllib.parse, urllib.request
+
+SITE = "dobro.win"
+API = "https://adm.tools/action/"
+
+
+def say(question, ok):
+    print(f"{'ДА ' if ok else 'НЕТ'}  {question}")
+    return bool(ok)
+
+
+def fetch(url, token=None, post=None, accept=None):
+    """Код ответа и разобранный JSON. Текст ошибок никуда не выводим."""
+    h = {"User-Agent": "site-deploy-check"}
+    if token:
+        h["Authorization"] = "Bearer " + token
+    if accept:
+        h["Accept"] = accept
+    data = None if post is None else urllib.parse.urlencode(post).encode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data, h), timeout=25) as r:
+            code, raw = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        code, raw = e.code, e.read()
+    except Exception:
+        return 0, None
+    try:
+        return code, json.loads(raw)
+    except Exception:
+        return code, None
+
+
+def good(j):
+    return isinstance(j, dict) and bool(j.get("result")) and str(j.get("result")).lower() != "false"
+
+
+def walk(x, key=""):
+    """Все пары (имя поля, значение) из ответа любой вложенности."""
+    if isinstance(x, dict):
+        for k, v in x.items():
+            yield str(k), v
+            yield from walk(v, str(k))
+    elif isinstance(x, list):
+        for v in x:
+            yield key, v
+            yield from walk(v, key)
+
+
+def rows(j):
+    r = j.get("response") if isinstance(j, dict) else None
+    if isinstance(r, dict) and "list" in r:
+        r = r["list"]
+    if isinstance(r, dict):
+        r = list(r.values())
+    return [v for v in r or [] if isinstance(v, dict)]
+
+
+def mentions(j, name):
+    return any(isinstance(v, str) and v.lower().rstrip(".") in (name, "www." + name) or k.lower() == name for k, v in walk(j))
+
+
+def port(host, n):
+    try:
+        with socket.create_connection((host, n), timeout=8) as s:
+            s.settimeout(8)
+            return s, s.recv(300)
+    except Exception:
+        return None, b""
+
+
+def ftps(host):
+    try:
+        with socket.create_connection((host, 21), timeout=8) as s:
+            s.settimeout(8)
+            s.recv(1000)
+            s.sendall(b"AUTH TLS\r\n")
+            return s.recv(300).startswith(b"234")
+    except Exception:
+        return False
+
+
+def main():
+    # Сценарий передаёт сюда один секрет, токен хостинга. Остальные секреты эта проверка не видит.
+    token = os.environ.pop("HOSTING_TOKEN", "")
+    print("Секрет")
+    if not say("токен хостинга передан", token.strip()):
+        return
+    say("в значении нет лишних пробелов и переносов", token == token.strip())
+    token = token.strip()
+    if re.search(r"[^\x21-\x7e]", token):
+        say("токен состоит из допустимых знаков", False)
+        return
+
+    print("\nТокен")
+    code, acc = fetch(API + "hosting/account/list/", token)
+    say("API хостинга отвечает", code)
+    say("запрос не отклонён из-за прав или адреса", code not in (0, 401, 403))
+    if not say("токен принят, список хостингов читается", good(acc)):
+        c2, d2 = fetch(API + "dns/list/", token, {})
+        say("токен принят для доменов", good(d2))
+        return
+
+    print("\nХостинг")
+    accounts = rows(acc)
+    say("хостинг-аккаунт есть", accounts)
+    say("он один", len(accounts) == 1)
+    ids = [a.get("id") or a.get("account_id") for a in accounts]
+    ids = [i for i in ids if i]
+    say("номер аккаунта читается", ids)
+    logins = [str(a.get("login") or a.get("name") or "") for a in accounts]
+    logins = [x for x in logins if re.fullmatch(r"[a-z0-9_-]{2,32}", x, re.I)]
+    say("логин аккаунта читается", logins)
+    found = readable = ftp = limits = folder = False
+    for i in ids[:10]:
+        for page in range(1, 16):
+            _, v = fetch(API + "hosting/virtual/list/", token, {"account_id": i, "page": page})
+            if not good(v):
+                break
+            readable = True
+            found = found or mentions(v, SITE)
+            folder = folder or any(re.search(r"root|dir|path", k, re.I) and v2 for k, v2 in walk(v))
+            if found or not rows(v):
+                break
+        ftp = ftp or good(fetch(API + "hosting/ftp/list/", token, {"account_id": i})[1])
+        limits = limits or good(fetch(API + "hosting/ftp/access_list/", token, {"account_id": i})[1])
+    say("список сайтов читается", readable)
+    say(f"сайт {SITE} на хостинге создан", found)
+    say("API называет папку сайта", folder)
+    say("список пользователей FTP читается", ftp)
+    say("список разрешённых адресов FTP читается", limits)
+
+    print("\nПочта и домен")
+    _, m = fetch(API + "mail/list/", token, {})
+    say("почтовые домены читаются", good(m))
+    say(f"почта на {SITE} подключена", good(m) and mentions(m, SITE))
+    _, d = fetch(API + "dns/list/", token, {"domains_search_request": SITE})
+    say("список доменов читается", good(d))
+    say(f"домен {SITE} добавлен в аккаунт", good(d) and mentions(d, SITE))
+    dns = lambda t: [str(a.get("data", "")).lower().rstrip(".") for a in (fetch(f"https://dns.google/resolve?name={SITE}&type={t}")[1] or {}).get("Answer", [])]
+    ns = dns("NS")
+    say("домен работает, серверы имён отвечают", ns)
+    say("домен смотрит на серверы имён Ukraine.com.ua", any("inhostedns." in x or "ukraine.com.ua" in x for x in ns))
+    say("домен смотрит на серверы имён GoDaddy", any("domaincontrol.com" in x for x in ns))
+
+    print("\nКуда заливать")
+    hosts = [f"{x}.ftp.tools".lower() for x in logins[:10]]
+    say("сервер файлов находится", any(port(h, 21)[0] or port(h, 22)[0] for h in hosts))
+    say("SSH отвечает", any(port(h, 22)[1].startswith(b"SSH-") for h in hosts))
+    say("FTP отвечает", any(port(h, 21)[1].startswith(b"220") for h in hosts))
+    say("FTP умеет шифрование", any(ftps(h) for h in hosts))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        # Без подробностей: в тексте ошибки могли бы оказаться данные аккаунта
+        print("Проверка остановилась на неожиданном ответе. Подробности скрыты, журнал открыт всем.")
+        raise SystemExit(1) from None

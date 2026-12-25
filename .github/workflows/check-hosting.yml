@@ -1,0 +1,23 @@
+name: Проверить доступ к хостингу
+
+# Только вручную и только чтение: на хостинге и в домене ничего не меняется.
+# В журнал идут одни «да» и «нет», потому что журнал открытого репозитория видят все.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Ответы на вопросы
+        env:
+          # Только этот секрет, по точному имени
+          HOSTING_TOKEN: ${{ secrets.UKRAINE_COM_UA }}
+        run: python3 src/check_hosting.py
