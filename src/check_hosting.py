@@ -189,6 +189,15 @@ def main():
     _, d = fetch(API + "dns/list/", token, {"domains_search_request": SITE})
     say("список доменов читается", good(d))
     say(f"домен {SITE} добавлен в аккаунт", good(d) and mentions(d, SITE))
+    # Имена доменов аккаунта не выводим: журнал открыт всем
+    everything = fetch(API + "dns/list/", token, {})[1]
+    say("в аккаунте есть какие-нибудь домены", good(everything) and rows(everything))
+    say("их больше одного", good(everything) and len(rows(everything)) > 1)
+    zones = fetch(API + "domain/zones/", token)[1]
+    say("список доменных зон читается", good(zones))
+    say("хостинг продаёт зону .win", good(zones) and any(str(x).lower().lstrip(".") == "win" for kv in walk(zones) for x in kv if isinstance(x, str)))
+    say("проверка доменов отличает занятые", not good(fetch(API + "domain/check/", token, {"domain": "google.win"})[1]))
+    say(f"хостинг отвечает, что {SITE} можно купить", good(fetch(API + "domain/check/", token, {"domain": SITE})[1]))
     # Публичные справочники, без токена. Второе имя нужно, чтобы отличить «домена нет» от «справочник молчит».
     ask = lambda n: fetch(f"https://dns.google/resolve?name={n}&type=NS")[1] or {}
     d = ask(SITE)
