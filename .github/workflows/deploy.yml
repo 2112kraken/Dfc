@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       create_site:
-        description: Создать сайт dobro.win на хостинге, если его там ещё нет
+        description: Создать сайт dobro.kiev.ua на хостинге, если его там ещё нет
         type: boolean
         default: false
 

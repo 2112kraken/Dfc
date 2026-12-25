@@ -5,10 +5,10 @@
  */
 return [
     // Куда приходят заявки
-    'mail_to'   => 'support@dobro.win',
+    'mail_to'   => 'support@dobro.kiev.ua',
 
     // От чьего имени уходит письмо. Ящик должен существовать на вашем домене.
-    'mail_from' => 'support@dobro.win',
+    'mail_from' => 'support@dobro.kiev.ua',
 
     // Отправка через почтовый сервер (надёжнее, меньше риск попасть в спам).
     // Адрес сервера и порт возьмите в панели хостинга, в настройках ящика.
@@ -32,5 +32,5 @@ return [
     'limit_per_all' => 120,
 
     // С каких адресов сайта принимаем форму.
-    'hosts' => ['dobro.win', 'www.dobro.win'],
+    'hosts' => ['dobro.kiev.ua', 'www.dobro.kiev.ua'],
 ];

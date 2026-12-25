@@ -5,7 +5,7 @@
 """
 import json, os, re, socket, ssl, urllib.parse, urllib.request
 
-SITE = "dobro.win"
+SITE = "dobro.kiev.ua"
 API = "https://adm.tools/action/"
 
 
@@ -189,30 +189,26 @@ def main():
     _, d = fetch(API + "dns/list/", token, {"domains_search_request": SITE})
     say("список доменов читается", good(d))
     say(f"домен {SITE} добавлен в аккаунт", good(d) and mentions(d, SITE))
-    # Имена доменов аккаунта не выводим: журнал открыт всем
-    everything = fetch(API + "dns/list/", token, {})[1]
-    say("в аккаунте есть какие-нибудь домены", good(everything) and rows(everything))
-    say("их больше одного", good(everything) and len(rows(everything)) > 1)
-    zones = fetch(API + "domain/zones/", token)[1]
-    say("список доменных зон читается", good(zones))
-    say("хостинг продаёт зону .win", good(zones) and any(str(x).lower().lstrip(".") == "win" for kv in walk(zones) for x in kv if isinstance(x, str)))
-    say("проверка доменов отличает занятые", not good(fetch(API + "domain/check/", token, {"domain": "google.win"})[1]))
-    say(f"хостинг отвечает, что {SITE} можно купить", good(fetch(API + "domain/check/", token, {"domain": SITE})[1]))
-    # Публичные справочники, без токена. Второе имя нужно, чтобы отличить «домена нет» от «справочник молчит».
-    ask = lambda n: fetch(f"https://dns.google/resolve?name={n}&type=NS")[1] or {}
-    d = ask(SITE)
-    ns = [str(a.get("data", "")).lower().rstrip(".") for a in d.get("Answer", [])]
-    say("справочник доменов отвечает", ask("example.com").get("Answer"))
-    say(f"домен {SITE} виден в интернете", d.get("Status") == 0)
-    say(f"справочник говорит, что имени {SITE} нет", d.get("Status") == 3)
-    reg = lambda n: fetch(f"https://rdap.org/domain/{n}", accept="application/rdap+json")[0]
-    say("реестр доменов отвечает", reg("google.win") == 200)
-    code = reg(SITE)
-    say(f"домен {SITE} зарегистрирован", code == 200)
-    say(f"реестр говорит, что {SITE} не зарегистрирован", code == 404)
+    # Публичный справочник, без токена. Второе имя нужно, чтобы отличить «домена нет» от «справочник молчит».
+    ask = lambda n, t: fetch(f"https://dns.google/resolve?name={n}&type={t}")[1] or {}
+    vals = lambda n, t, code: [str(a.get("data", "")).lower().rstrip(".") for a in ask(n, t).get("Answer", []) if a.get("type") == code]
+    say("справочник доменов отвечает", vals("example.com", "NS", 2))
+    state = ask(SITE, "NS").get("Status")
+    say(f"домен {SITE} виден в интернете", state == 0)
+    say(f"справочник говорит, что имени {SITE} нет", state == 3)
+    ns, ip = vals(SITE, "NS", 2), vals(SITE, "A", 1)
     say("серверы имён у домена есть", ns)
-    say("домен смотрит на серверы имён Ukraine.com.ua", any("inhostedns." in x or "ukraine.com.ua" in x for x in ns))
-    say("домен смотрит на серверы имён GoDaddy", any("domaincontrol.com" in x for x in ns))
+    say("это серверы имён Ukraine.com.ua", any("inhostedns." in x or "ukraine.com.ua" in x for x in ns))
+    say("у домена есть адрес сайта", ip)
+    mine = [x for l in logins[:10] for x in vals(f"{l.lower()}.ftp.tools", "A", 1)]
+    say("это адрес вашего хостинга", set(ip) & set(mine))
+    say("у домена есть почтовые записи", vals(SITE, "MX", 15))
+    caa = vals(SITE, "CAA", 257)
+    say("бесплатный сертификат домену не запрещён", state == 0 and (not caa or any("letsencrypt.org" in x for x in caa)))
+    code = 0
+    if ip:
+        code, _ = fetch(f"http://{SITE}/")
+    say("по адресу домена уже что-то открывается", 200 <= code < 400)
 
     print("\nКуда заливать")
     hosts = [f"{x}.ftp.tools".lower() for x in logins[:10]]

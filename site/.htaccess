@@ -17,7 +17,7 @@ AddType font/woff2 .woff2
 #  RewriteEngine On
 #  RewriteCond %{HTTPS} !=on
 #  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
-#  RewriteRule ^ https://dobro.win%{REQUEST_URI} [L,R=301]
+#  RewriteRule ^ https://dobro.kiev.ua%{REQUEST_URI} [L,R=301]
 #</IfModule>
 
 <FilesMatch "^\.">

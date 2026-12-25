@@ -33,7 +33,7 @@ jobs:
           done
           case "$SITE_PATH" in
             /*/*) ;;
-            *) echo "::error::SITE_PATH должен быть полным путём к папке сайта, например /home/имя/dobro.win/www"; ok=0 ;;
+            *) echo "::error::SITE_PATH должен быть полным путём к папке сайта, например /home/имя/dobro.kiev.ua/www"; ok=0 ;;
           esac
           [ "$ok" = 1 ]
 

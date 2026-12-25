@@ -5,5 +5,5 @@ window.DOBRO_CONTACTS = {
   phone: "",      // например "+380 67 123 45 67"
   instagram: "",  // имя без @, например "dobro.win"
   telegram: "",   // имя без @, например "dobro_win"
-  email: "support@dobro.win"
+  email: "support@dobro.kiev.ua"
 };

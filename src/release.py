@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import check_hosting as hosting
 
-SITE = "dobro.win"
+SITE = "dobro.kiev.ua"
 FILES = Path(__file__).parent.parent / "site"
 MARK = "dfcrel"
 TEMP = re.compile(rf"(^|_){MARK}[0-9a-f]{{6}}$")
@@ -95,6 +95,23 @@ def ensure_site(token, acc, create):
     raise Stop("сайт ещё создаётся. Запустите выпуск ещё раз через несколько минут")
 
 
+class Quiet(ssl.SSLSocket):
+    """Сервер может закрыть канал раньше нас. Целость файла проверяется по размеру и ответу сервера."""
+
+    def unwrap(self):
+        try:
+            return super().unwrap()
+        except (ssl.SSLError, OSError):
+            return None
+
+
+def tls():
+    c = ssl.create_default_context()
+    c.maximum_version = ssl.TLSVersion.TLSv1_2  # в 1.3 общий сеанс для команд и файлов работает не везде
+    c.sslsocket_class = Quiet
+    return c
+
+
 class FTPS(ftplib.FTP_TLS):
     """Файлы идут в том же защищённом сеансе, что и команды: многие серверы требуют этого."""
 
@@ -119,7 +136,7 @@ def password():
 
 def connect(login, user, pw):
     host, port = server(login)
-    f = FTPS(context=ssl.create_default_context(), timeout=30)
+    f = FTPS(context=tls(), timeout=30)
     f.connect(host, port)
     f.login(user, pw)  # сначала шифрование, потом пароль
     f.prot_p()
@@ -173,6 +190,15 @@ def open_access(token, acc, login):
     raise Stop("войти в папку сайта не удалось. Проверьте в панели, не ограничен ли FTP по адресам. Файлы не загружались")
 
 
+def empty_enough(f):
+    """Чужие файлы не перезаписываем: в папке должен лежать наш прошлый выпуск, заглушка хостинга или ничего."""
+    try:
+        seen = {n.rstrip("/").rsplit("/", 1)[-1] for n in f.nlst("www")} - {".", ".."}
+    except ftplib.error_perm:
+        seen = set()  # так некоторые серверы отвечают на пустую папку
+    return {"assets", "api"} <= seen or not seen - {"index.html", "index.htm", "cgi-bin", ".htaccess", ".well-known"}
+
+
 def order(p):
     """Сначала запреты, потом остальное, страницы в конце."""
     return (p.name != ".htaccess", p.suffix == ".html", str(p))
@@ -224,6 +250,8 @@ def main():
         f = open_access(token, acc, login)
         print("Временный доступ к папке сайта создан")
         try:
+            if not empty_enough(f):
+                raise Stop("в папке сайта уже лежат другие файлы. Они не тронуты, посмотрите, что это")
             upload(f)
         finally:
             f.close()

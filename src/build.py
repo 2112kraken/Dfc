@@ -26,7 +26,7 @@ def footer(t,b,home,priv):
 def contact_rows(t):
     tag=f'<small class="tag">{e(t["soon_tag"])}</small>'
     return f'''<dl class="ways">
-      <div><dt>{e(t['ct_mail'])}</dt><dd data-contact="email"><a href="mailto:support@dobro.win">support@dobro.win</a></dd></div>
+      <div><dt>{e(t['ct_mail'])}</dt><dd data-contact="email"><a href="mailto:support@dobro.kiev.ua">support@dobro.kiev.ua</a></dd></div>
       <div><dt>{e(t['ct_phone'])}</dt><dd data-contact="phone">+380 00 000 00 00 {tag}</dd></div>
       <div><dt>{e(t['ct_ig'])}</dt><dd data-contact="instagram">dobro.win {tag}</dd></div>
       <div><dt>{e(t['ct_tg'])}</dt><dd data-contact="telegram">dobro_win {tag}</dd></div>
@@ -84,7 +84,7 @@ def body(t,b,otherhref,priv):
   <ul>{prices}</ul>
 </section>
 <section class="team paper" id="team">
-  <div><h2>{e(t['team_h'])}</h2><p>{e(t['team_p'])}</p><p class="coach"><strong>{e(t['coach_h'])}</strong> {e(t['coach_p'])} <a href="mailto:support@dobro.win">support@dobro.win</a></p></div>
+  <div><h2>{e(t['team_h'])}</h2><p>{e(t['team_p'])}</p><p class="coach"><strong>{e(t['coach_h'])}</strong> {e(t['coach_p'])} <a href="mailto:support@dobro.kiev.ua">support@dobro.kiev.ua</a></p></div>
   <ul>{slots}</ul>
 </section>
 <section class="signup" id="signup">
@@ -117,14 +117,14 @@ def body(t,b,otherhref,priv):
 </main>
 {footer(t,b,'',priv)}'''
 def privacy(t,b,home,otherhref):
-    bl=''.join(f'<h2>{e(h)}</h2><p>{e(p).replace("support@dobro.win","<a href=mailto:support@dobro.win>support@dobro.win</a>")}</p>' for h,p in t['pv_blocks'])
+    bl=''.join(f'<h2>{e(h)}</h2><p>{e(p).replace("support@dobro.kiev.ua","<a href=mailto:support@dobro.kiev.ua>support@dobro.kiev.ua</a>")}</p>' for h,p in t['pv_blocks'])
     return f'''{header(t,b,home,otherhref).replace(f'data-view="{t["other"]}"',f'data-view="{t["other"]}-privacy"')}
 <main id="main" class="doc paper"><h1>{e(t['pv_t'])}</h1>{bl}<p><a class="btn dark" href="{home}" data-view="{t['lang']}">{e(t['pv_back'])}</a></p></main>
 {footer(t,b,home,'')}'''
 NOINDEX='<meta name="robots" content="noindex, nofollow">'
 def head(t,b,title,desc,path,alt,index=True):
-    U='https://dobro.win/'
-    ld={"@context":"https://schema.org","@type":"SportsActivityLocation","name":"Dobro Fight Club","url":U,"email":"support@dobro.win","image":U+"assets/img/og.jpg","logo":U+"assets/img/icon-512.png","address":{"@type":"PostalAddress","addressLocality":"Гнідин" if t['lang']=='uk' else "Hnidyn","addressRegion":"Київська область" if t['lang']=='uk' else "Kyiv Oblast","addressCountry":"UA"},"geo":{"@type":"GeoCoordinates","latitude":50.3265789,"longitude":30.6454282}}
+    U='https://dobro.kiev.ua/'
+    ld={"@context":"https://schema.org","@type":"SportsActivityLocation","name":"Dobro Fight Club","url":U,"email":"support@dobro.kiev.ua","image":U+"assets/img/og.jpg","logo":U+"assets/img/icon-512.png","address":{"@type":"PostalAddress","addressLocality":"Гнідин" if t['lang']=='uk' else "Hnidyn","addressRegion":"Київська область" if t['lang']=='uk' else "Kyiv Oblast","addressCountry":"UA"},"geo":{"@type":"GeoCoordinates","latitude":50.3265789,"longitude":30.6454282}}
     x=''
     if index: x=('' if INDEX else NOINDEX+'\n')+f'''<link rel="canonical" href="{U}{path}">
 <link rel="alternate" hreflang="uk" href="{U}{alt[0]}"><link rel="alternate" hreflang="en" href="{U}{alt[1]}"><link rel="alternate" hreflang="x-default" href="{U}{alt[0]}">
@@ -160,8 +160,8 @@ if __name__=='__main__':
     # Поки сайт закрито, robots.txt навмисно пускає роботів: інакше вони не побачать заборону noindex.
     sm=os.path.join(SITE,'sitemap.xml')
     if INDEX:
-        w('robots.txt','User-agent: *\nDisallow: /api/\n\nSitemap: https://dobro.win/sitemap.xml\n')
-        w('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join(f'<url><loc>https://dobro.win/{p}</loc></url>\n' for p in ('','en/','privacy.html','en/privacy.html'))+'</urlset>\n')
+        w('robots.txt','User-agent: *\nDisallow: /api/\n\nSitemap: https://dobro.kiev.ua/sitemap.xml\n')
+        w('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join(f'<url><loc>https://dobro.kiev.ua/{p}</loc></url>\n' for p in ('','en/','privacy.html','en/privacy.html'))+'</urlset>\n')
     else:
         w('robots.txt','# Сайт закрито від пошуку тегом noindex. Не додавайте сюди Disallow: робот тоді не побачить заборону.\nUser-agent: *\nDisallow:\n')
         if os.path.exists(sm): os.remove(sm)
