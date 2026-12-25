@@ -32,6 +32,7 @@ class Stop(Exception):
     """Понятная причина остановки, без данных аккаунта."""
 
 
+AT = []  # какой файл загружается
 ANSWERS = []  # ответы на изменения: в журнал они идут только шифром и только если при запуске дан сертификат
 
 
@@ -234,6 +235,11 @@ def empty_enough(f):
     except ftplib.error_perm:
         seen = set()  # так некоторые серверы отвечают на пустую папку
     ANSWERS.append("www: " + ", ".join(sorted(seen)[:60]))
+    if ".htaccess" in seen:  # наш файл слово в слово: значит, прошлую загрузку оборвали на середине
+        got = io.BytesIO()
+        f.retrbinary("RETR www/.htaccess", got.write)
+        if got.getvalue() == (FILES / ".htaccess").read_bytes():
+            return True
     return {"assets", "api"} <= seen or not seen - {"index.html", "index.htm", "cgi-bin", ".htaccess", ".well-known"}
 
 
@@ -258,6 +264,7 @@ def upload(f):
                     pass  # папка уже есть
                 done.add(d)
         data, dst = p.read_bytes(), f"{root}/{rel.as_posix()}"
+        AT[:] = [rel.as_posix()]
         # Во временное имя, потом замена: посетитель не увидит половину файла
         f.storbinary(f"STOR {dst}.new", io.BytesIO(data))
         f.voidcmd("TYPE I")
@@ -307,7 +314,7 @@ if __name__ == "__main__":
         show_answers()
         raise SystemExit(1) from None
     except Exception:
-        ANSWERS.append(traceback.format_exc()[-3000:])
+        ANSWERS.append(f"{AT} " + traceback.format_exc()[-2500:])
         show_answers()
         # Без подробностей: в тексте ошибки могли бы оказаться данные аккаунта
         print("::error::Выпуск остановился на неожиданном ответе. Подробности скрыты, журнал открыт всем")
